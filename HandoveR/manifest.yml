@@ -197,6 +197,7 @@ modules:
 
       actions:
         - get-employee-profile
+        - get-jira-evidence
 
   action:
     - key: get-employee-profile
@@ -215,11 +216,29 @@ modules:
           required: true
           description: The name of the fictional test employee.
 
+    - key: get-jira-evidence
+      name: Get Jira issue evidence
+      function: jira-evidence
+      actionVerb: GET
+      description: |
+        Retrieve authorised Jira issue evidence from the
+        HandoveR Demo project for knowledge risk analysis.
+        Returns issue summary, status, description, due date
+        and labels. This action is read-only.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: A HandoveR Demo issue key, such as HDO-1.
+
   function:
     - key: resolver
       handler: index.handler
     - key: employee-profile
       handler: index.getEmployeeKnowledgeProfile
+    - key: jira-evidence
+      handler: index.getJiraIssueEvidence
 
 resources:
   - key: main
@@ -230,3 +249,7 @@ app:
     memoryMB: 256
     architecture: arm64
   id: ari:cloud:ecosystem::app/51fbe626-3a0b-46e1-a42e-cdb4fdba70b2
+
+permissions:
+  scopes:
+    - read:jira-work
