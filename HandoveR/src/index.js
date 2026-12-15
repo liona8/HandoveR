@@ -1,3 +1,4 @@
+
 // Existing UI Kit resolver.
 export { handler } from './resolvers';
 
@@ -10,3 +11,8 @@ export {
 export {
   getJiraIssueEvidence,
 } from './actions/getJiraIssueEvidence';
+
+// Read-only employee-assigned Jira issue retrieval action.
+export {
+  getEmployeeJiraIssues,
+} from './actions/getEmployeeJiraIssues';

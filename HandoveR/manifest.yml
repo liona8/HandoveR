@@ -198,6 +198,7 @@ modules:
       actions:
         - get-employee-profile
         - get-jira-evidence
+        - get-employee-jira-issues
 
   action:
     - key: get-employee-profile
@@ -232,6 +233,26 @@ modules:
           required: true
           description: A HandoveR Demo issue key, such as HDO-1.
 
+    - key: get-employee-jira-issues
+      name: Get employee Jira issues
+      function: employee-jira-issues
+      actionVerb: GET
+      description: |
+        Retrieve Jira issues assigned to a selected employee
+        using their Atlassian account ID.
+        Includes active and completed issues within the
+        HandoveR Demo project.
+        This action is read-only.
+        Results may be incomplete if pagination limits are reached.
+      inputs:
+        accountId:
+          title: Employee Atlassian account ID
+          type: string
+          required: true
+          description: |
+            The verified Atlassian account ID of the selected
+            employee. Never invent or guess an account ID.
+
   function:
     - key: resolver
       handler: index.handler
@@ -239,6 +260,8 @@ modules:
       handler: index.getEmployeeKnowledgeProfile
     - key: jira-evidence
       handler: index.getJiraIssueEvidence
+    - key: employee-jira-issues
+      handler: index.getEmployeeJiraIssues
 
 resources:
   - key: main
