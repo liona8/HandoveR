@@ -2,8 +2,9 @@ import Resolver from '@forge/resolver';
 
 const resolver = new Resolver();
 
-resolver.define('getText', (req) => {
-  console.log(req);
+// Preserve the existing UI functionality without
+// logging potentially sensitive employee information.
+resolver.define('getText', () => {
   return 'Hello, world!';
 });
 
