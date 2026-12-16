@@ -16,3 +16,8 @@ export {
 export {
   getEmployeeJiraIssues,
 } from './actions/getEmployeeJiraIssues';
+
+// Read-only Confluence evidence retrieval action.
+export {
+  getConfluenceEvidence,
+} from './actions/getConfluenceEvidence';
