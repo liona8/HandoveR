@@ -28,12 +28,21 @@ to 3650 days, set the optional runtime variable:
 forge variables set JIRA_LOOKBACK_DAYS 365
 ```
 
-The backend always queries project `HDO` and caps results at 50. Deploy the
-development environment after changing runtime variables so the new values are
-available to the Forge function:
+The backend queries Jira project `HDO`, caps Jira retrieval at 50 issues, and
+caps Confluence retrieval at 50 unique documents. Confluence content search
+uses the `search:confluence` scope; document bodies are not fetched. Deploy the
+development environment after changing runtime variables or scopes so the new
+values are available to the Forge function:
 
 ```bash
 forge deploy --non-interactive --e development
+```
+
+After adding the Confluence scope, upgrade the existing Jira installation so
+the new permission is granted:
+
+```bash
+forge install --non-interactive --upgrade --site https://YOUR-SITE.atlassian.net --product jira --environment development
 ```
 
 No Jira account IDs or sample issue keys are stored in source code. Jira
@@ -50,12 +59,21 @@ case contains a `caseId` and employee profile (`name`, `role`, `department`,
 (`success`, `empty`, `partial`, or `error`), retrieval metadata, normalized
 issues (`key`, `summary`, `issueType`, `status`, `priority`, assignee display
 name, `updated`, and `url`), and safe error codes. It ignores any additional
-frontend-supplied fields, including account IDs.
+frontend-supplied fields, including account IDs. The response also contains a
+separate `confluence` block with `status` (`success`, `empty`, `partial`,
+`error`, or `not_run`), retrieval metadata, document metadata, related Jira
+issue keys, and safe Confluence error codes. Jira and Confluence statuses are
+independent.
+
+Confluence documents are searched by the retrieved Jira issue keys in page and
+blog-post text. Results contain content ID, title, type, status, space key and
+name, last-updated date, URL, and the Jira issue keys that matched. Bodies,
+excerpts, and account IDs are not returned.
 
 
 ## Temporary Jira admin diagnostics page
 
-The temporary `jira:adminPage` module (`handover-temporary-admin-diagnostics`) is available from Jira administration as **HandoveR Diagnostics (temporary)**. It calls `getAvailableOffboardingCases` and `retrieveEmployeeJiraIssues` through Forge Bridge `invoke`, displays each complete JSON response, and offers retrieval buttons only for case IDs returned by the list resolver. It does not accept Jira account IDs or expose a REST endpoint. Both calls continue to use the resolver's existing requester allowlist and Jira permission checks.
+The temporary `jira:adminPage` module (`handover-temporary-admin-diagnostics`) is available from Jira administration as **HandoveR Diagnostics (temporary)**. It calls `getAvailableOffboardingCases` and `retrieveEmployeeJiraIssues` through Forge Bridge `invoke`, displays each complete JSON response, and offers retrieval buttons only for case IDs returned by the list resolver. The issue-retrieval response includes the Confluence result block. The page does not accept Jira account IDs or expose a REST endpoint. Calls continue to use the resolver's requester allowlist and the current user's Jira and Confluence permissions.
 
 ### Remove after testing
 

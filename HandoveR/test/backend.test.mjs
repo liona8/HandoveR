@@ -13,8 +13,9 @@ const authorizedConfig = (overrides = {}) => ({
   ...overrides,
 });
 
-const makeRetrievalService = ({ config, caseRecord, mapping, jiraResult } = {}) => {
+const makeRetrievalService = ({ config, caseRecord, mapping, jiraResult, confluenceResult } = {}) => {
   const queriedJql = [];
+  const searchedIssueKeys = [];
   const service = createOffboardingRetrievalService({
     caseService: {
       getDemoCase: async () => caseRecord || {
@@ -38,10 +39,16 @@ const makeRetrievalService = ({ config, caseRecord, mapping, jiraResult } = {}) 
         return jiraResult || { issues: [], hasMore: false, partial: false, errorCode: null };
       },
     },
+    confluenceService: {
+      retrieveDocuments: async (issueKeys) => {
+        searchedIssueKeys.push(...issueKeys);
+        return confluenceResult || { documents: [], hasMore: false, partial: false, errors: [] };
+      },
+    },
     getConfig: () => config || authorizedConfig(),
     log: { info() {}, warn() {}, error() {} },
   });
-  return { service, queriedJql };
+  return { service, queriedJql, searchedIssueKeys };
 };
 
 test('runtime config defaults to a 365-day lookback and rejects invalid IDs', () => {
@@ -156,6 +163,100 @@ test('empty Jira results are reported as empty', async () => {
   const response = await service.retrieveEmployeeJiraIssues('requester-123', { caseId: 'alex-tan-demo-2026' });
   assert.equal(response.status, 'empty');
   assert.deepEqual(response.retrieval, { totalRetrieved: 0, hasMore: false, partial: false, maximum: 50 });
+  assert.equal(response.confluence.status, 'empty');
+  assert.equal(response.confluence.documents.length, 0);
+});
+
+test('Confluence metadata is associated with Jira issue keys in a separate result block', async () => {
+  const issue = {
+    key: 'HDO-777',
+    summary: 'Example issue',
+    issueType: 'Task',
+    status: 'In Progress',
+    priority: 'High',
+    assignee: 'Team Member',
+    updated: '2026-12-14T10:00:00.000Z',
+    url: 'https://example.atlassian.net/browse/HDO-777',
+  };
+  const document = {
+    id: '42',
+    title: 'Payment runbook',
+    type: 'page',
+    status: 'current',
+    space: { key: 'ENG', name: 'Engineering' },
+    lastUpdated: '2026-12-15T10:00:00.000Z',
+    url: 'https://example.atlassian.net/wiki/spaces/ENG/pages/42/runbook',
+    relatedIssueKeys: ['HDO-777'],
+  };
+  const { service, searchedIssueKeys } = makeRetrievalService({
+    jiraResult: { issues: [issue], hasMore: false, partial: false, errorCode: null },
+    confluenceResult: { documents: [document], hasMore: false, partial: false, errors: [] },
+  });
+  const response = await service.retrieveEmployeeJiraIssues('requester-123', {
+    caseId: 'alex-tan-demo-2026',
+  });
+  assert.equal(response.status, 'success');
+  assert.equal(response.confluence.status, 'success');
+  assert.deepEqual(searchedIssueKeys, ['HDO-777']);
+  assert.deepEqual(response.confluence.documents, [document]);
+});
+
+test('partial Jira results keep the Confluence status partial', async () => {
+  const { service } = makeRetrievalService({
+    jiraResult: {
+      issues: [{ key: 'HDO-1' }],
+      hasMore: true,
+      partial: true,
+      errorCode: null,
+    },
+    confluenceResult: { documents: [], hasMore: false, partial: false, errors: [] },
+  });
+  const response = await service.retrieveEmployeeJiraIssues('requester-123', {
+    caseId: 'alex-tan-demo-2026',
+  });
+  assert.equal(response.status, 'partial');
+  assert.equal(response.confluence.status, 'partial');
+  assert.equal(response.confluence.retrieval.partial, true);
+});
+
+test('Confluence errors remain separate from successful Jira retrieval', async () => {
+  const issue = {
+    key: 'HDO-1',
+    summary: 'Example issue',
+    issueType: 'Task',
+    status: 'Open',
+    priority: null,
+    assignee: 'Team Member',
+    updated: '2026-12-16T10:00:00.000Z',
+    url: 'https://example.atlassian.net/browse/HDO-1',
+  };
+  const { service } = makeRetrievalService({
+    jiraResult: { issues: [issue], hasMore: false, partial: false, errorCode: null },
+    confluenceResult: {
+      documents: [],
+      hasMore: false,
+      partial: true,
+      errors: [{ code: 'CONFLUENCE_NOT_AUTHORIZED', issueKey: 'HDO-1' }],
+    },
+  });
+  const response = await service.retrieveEmployeeJiraIssues('requester-123', {
+    caseId: 'alex-tan-demo-2026',
+  });
+  assert.equal(response.status, 'success');
+  assert.equal(response.confluence.status, 'error');
+  assert.equal(response.confluence.errors[0].code, 'CONFLUENCE_NOT_AUTHORIZED');
+});
+
+test('Jira retrieval errors mark Confluence as not run', async () => {
+  const { service, searchedIssueKeys } = makeRetrievalService({
+    jiraResult: { issues: [], hasMore: false, partial: false, errorCode: 'JIRA_API_FAILED' },
+  });
+  const response = await service.retrieveEmployeeJiraIssues('requester-123', {
+    caseId: 'alex-tan-demo-2026',
+  });
+  assert.equal(response.status, 'error');
+  assert.equal(response.confluence.status, 'not_run');
+  assert.equal(searchedIssueKeys.length, 0);
 });
 
 test('malformed issue data is skipped and marked partial', () => {

@@ -391,7 +391,11 @@ resources:
     path: src/frontend/index.jsx
   - key: diagnostics
     path: src/frontend/diagnostics.jsx
-
+permissions:
+  scopes:
+    - read:jira-work
+    - search:confluence
+    - storage:app
 app:
   runtime:
     name: nodejs24.x
