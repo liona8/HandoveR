@@ -1,4 +1,11 @@
 modules:
+  jira:adminPage:
+    - key: handover-temporary-admin-diagnostics
+      resource: diagnostics
+      resolver:
+        function: resolver
+      render: native
+      title: HandoveR Diagnostics (temporary)
   jira:issuePanel:
     - key: handover-hello-world-issue-panel
       resource: main
@@ -13,6 +20,8 @@ modules:
 resources:
   - key: main
     path: src/frontend/index.jsx
+  - key: diagnostics
+    path: src/frontend/diagnostics.jsx
 permissions:
   scopes:
     - read:jira-work

@@ -51,3 +51,12 @@ case contains a `caseId` and employee profile (`name`, `role`, `department`,
 issues (`key`, `summary`, `issueType`, `status`, `priority`, assignee display
 name, `updated`, and `url`), and safe error codes. It ignores any additional
 frontend-supplied fields, including account IDs.
+
+
+## Temporary Jira admin diagnostics page
+
+The temporary `jira:adminPage` module (`handover-temporary-admin-diagnostics`) is available from Jira administration as **HandoveR Diagnostics (temporary)**. It calls `getAvailableOffboardingCases` and `retrieveEmployeeJiraIssues` through Forge Bridge `invoke`, displays each complete JSON response, and offers retrieval buttons only for case IDs returned by the list resolver. It does not accept Jira account IDs or expose a REST endpoint. Both calls continue to use the resolver's existing requester allowlist and Jira permission checks.
+
+### Remove after testing
+
+After diagnostics are complete, remove the temporary `jira:adminPage` entry from `modules` and the `diagnostics` resource entry from `resources` in `manifest.yml`, then delete `src/frontend/diagnostics.jsx` and this temporary diagnostics section. Keep the shared resolver function and both resolver definitions; the existing issue panel still uses them. Run `forge lint` and the project's tests, then deploy the updated manifest with `forge deploy --non-interactive --e development`.
