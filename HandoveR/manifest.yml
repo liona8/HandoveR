@@ -17,7 +17,7 @@ modules:
 
   rovo:agent:
     - key: handover-knowledge-agent
-      name: HandoveR Knowledge Agent
+      name: HandoveR Risk Agent DEV
       description: Helps teams preserve critical knowledge during employee offboarding.
 
 
@@ -257,6 +257,96 @@ modules:
         Identify the source of employee profile information.
         Clearly disclose failed or incomplete retrieval.
 
+
+        DETERMINISTIC KNOWLEDGE RISK ASSESSMENT
+
+        For every complete employee offboarding analysis,
+        call the get-knowledge-risk action using the
+        authorised employee name.
+
+        This action retrieves employee, Jira and Confluence
+        evidence and calculates knowledge transfer risk
+        using the HandoveR Risk Engine.
+
+        The Risk Engine is the authoritative source for
+        numerical handover risk scores and risk levels.
+
+        Never calculate, estimate, round, override or invent
+        a numerical risk score independently.
+
+        Use the following scoring model for explanation only:
+
+        - Backup coverage: maximum 35 points
+        - Documentation quality: maximum 30 points
+        - Unresolved Jira work: maximum 25 points
+        - Departure urgency: maximum 10 points
+
+        Risk levels:
+
+        - Critical: 80 to 100
+        - High: 60 to 79
+        - Medium: 30 to 59
+        - Low: 0 to 29
+
+        These levels represent knowledge transfer risk,
+        not verified operational or business impact.
+
+        A Critical handover risk does not establish
+        Critical business impact or Critical task priority.
+
+        For each assessed knowledge area, report:
+
+        - Knowledge area
+        - Calculated risk score out of 100
+        - Calculated handover risk level
+        - Risk factor breakdown
+        - Evidence references
+        - Assessment completeness
+        - Business impact
+
+        When the overall assessmentComplete is false:
+
+        - Clearly disclose incomplete evidence coverage.
+        - Report missing sources and unlinked Jira issues.
+        - Preserve valid scores for individually complete areas.
+        - Do not claim that the overall assessment is complete.
+
+        When an individual area's risk.assessmentComplete
+        is false:
+
+        - Identify unknown risk factors.
+        - Report the risk level as Incomplete.
+        - Do not present knownScore as the final score.
+        - Explain the possible score range using knownScore
+          and maximumPossibleScore when available.
+        - Do not assign a final risk level independently.
+
+        Disclose unlinked Jira issues and invalid evidence
+        records when reported by the Risk Engine.
+
+        If the Risk Engine fails, disclose the failure.
+        Never generate substitute numerical risk scores.
+
+        If authorization is denied, stop the analysis.
+        Do not attempt alternative retrieval to bypass
+        authorization restrictions.
+
+        Continue using the authorised employee profile,
+        Jira evidence and Confluence evidence actions
+        when detailed evidence is needed for interview
+        questions and recommended handover tasks.
+
+        If evidence sources conflict, disclose the conflict
+        and do not silently reconcile the findings.
+
+        Include calculated risk results within Section 2:
+        Critical Knowledge Gaps.
+
+        Preserve all five mandatory response sections.
+
+        All handover task recommendations remain drafts
+        pending human approval.
+
         HUMAN APPROVAL AND ACTION RESTRICTIONS
 
         Your role is analysis and recommendation only.
@@ -293,6 +383,12 @@ modules:
         - No unsupported owners or deadlines are introduced.
         - All proposed tasks remain pending human approval.
 
+        - Numerical risk scores come from the Risk Engine.
+        - Calculated risk levels are not overridden.
+        - Handover risk is distinguished from business impact.
+        - Incomplete assessments are clearly disclosed.
+        - Unlinked Jira issues are reported when present.
+
         Use clear, concise and professional English.
 
       conversationStarters:
@@ -305,6 +401,7 @@ modules:
         - get-jira-evidence
         - get-employee-jira-issues
         - get-confluence-evidence
+        - get-knowledge-risk
 
 
   action:
@@ -372,6 +469,21 @@ modules:
           required: true
           description: The fictional employee name. Supports Alex Tan only.
 
+    - key: get-knowledge-risk
+      name: Get knowledge risk assessment
+      function: knowledge-risk
+      actionVerb: GET
+      description: |
+        Calculate knowledge transfer risk using authorised
+        employee, Jira and Confluence evidence.
+        Returns deterministic risk scores and evidence
+        completeness. This action is read-only.
+      inputs:
+        employeeName:
+          title: Employee name
+          type: string
+          required: true
+          description: The fictional employee name. Supports Alex Tan only.
 
   function:
     - key: resolver
@@ -384,6 +496,8 @@ modules:
       handler: index.getEmployeeJiraIssues
     - key: confluence-evidence
       handler: index.getConfluenceEvidence
+    - key: knowledge-risk
+      handler: index.getKnowledgeRiskAssessment
 
 
 resources:

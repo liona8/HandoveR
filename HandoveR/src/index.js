@@ -21,3 +21,5 @@ export {
 export {
   getConfluenceEvidence,
 } from './actions/getConfluenceEvidence';
+
+export { getKnowledgeRiskAssessment } from './actions/getKnowledgeRiskAssessment';
