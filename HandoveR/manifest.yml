@@ -407,9 +407,3 @@ app:
       required: true
     confluence:
       required: false
-
-permissions:
-  scopes:
-    - read:jira-work
-    - read:page:confluence
-    - storage:app
