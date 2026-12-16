@@ -2,7 +2,20 @@ import { buildEmployeeIssuesJql } from './jira-query-builder.js';
 import { DEFAULT_DEMO_CASE, MAX_ISSUES } from '../config.js';
 import { logger } from '../utils/logger.js';
 
-const errorResponse = (status, code) => ({ status, retrieval: null, issues: [], errors: [{ code }] });
+const CONFLUENCE_RESULT_LIMIT = 50;
+const confluenceNotRun = () => ({
+  status: 'not_run',
+  retrieval: { totalRetrieved: 0, hasMore: false, partial: false, maximum: CONFLUENCE_RESULT_LIMIT },
+  documents: [],
+  errors: [],
+});
+const errorResponse = (status, code) => ({
+  status,
+  retrieval: null,
+  issues: [],
+  errors: [{ code }],
+  confluence: confluenceNotRun(),
+});
 const caseListError = (code) => ({ status: 'error', cases: [], errors: [{ code }] });
 const isUsableActiveDemoCase = (record, caseId) =>
   record
@@ -18,6 +31,7 @@ const isUsableActiveDemoCase = (record, caseId) =>
 export const createOffboardingRetrievalService = ({
   caseService,
   jiraService,
+  confluenceService,
   getConfig,
   log = logger,
 }) => {
@@ -117,12 +131,55 @@ export const createOffboardingRetrievalService = ({
       ? (totalRetrieved ? 'partial' : 'error')
       : (totalRetrieved ? (partial ? 'partial' : 'success') : 'empty');
 
+    let confluence = confluenceNotRun();
+    if (status === 'empty') {
+      confluence = {
+        ...confluenceNotRun(),
+        status: 'empty',
+      };
+    } else if (status !== 'error') {
+      let documentResult;
+      try {
+        documentResult = await confluenceService.retrieveDocuments(
+          result.issues.map((issue) => issue.key),
+        );
+      } catch {
+        log.error('CONFLUENCE_RETRIEVAL_FAILED', { caseId });
+        documentResult = {
+          documents: [],
+          hasMore: false,
+          partial: false,
+          errors: [{ code: 'CONFLUENCE_API_FAILED' }],
+        };
+      }
+
+      const confluencePartial = documentResult.partial || partial;
+      const confluenceStatus = documentResult.errors.length > 0
+        ? (documentResult.documents.length > 0 ? 'partial' : 'error')
+        : (confluencePartial
+          ? 'partial'
+          : (documentResult.documents.length > 0 ? 'success' : 'empty'));
+      confluence = {
+        status: confluenceStatus,
+        retrieval: {
+          totalRetrieved: documentResult.documents.length,
+          hasMore: documentResult.hasMore,
+          partial: confluencePartial,
+          maximum: CONFLUENCE_RESULT_LIMIT,
+        },
+        documents: documentResult.documents,
+        errors: documentResult.errors,
+      };
+    }
+
     log.info('JIRA_RETRIEVAL_COMPLETED', {
       caseId,
       totalRetrieved,
       hasMore: result.hasMore,
       partial,
       status,
+      confluenceStatus: confluence.status,
+      confluenceTotalRetrieved: confluence.retrieval.totalRetrieved,
     });
     return {
       status,
@@ -134,6 +191,7 @@ export const createOffboardingRetrievalService = ({
       retrieval: { totalRetrieved, hasMore: result.hasMore, partial, maximum: MAX_ISSUES },
       issues: result.issues,
       errors: result.errorCode ? [{ code: result.errorCode }] : [],
+      confluence,
     };
   };
 

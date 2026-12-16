@@ -25,6 +25,7 @@ resources:
 permissions:
   scopes:
     - read:jira-work
+    - search:confluence
     - storage:app
 app:
   runtime:
