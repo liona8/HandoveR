@@ -242,26 +242,22 @@ modules:
           required: true
           description: A HandoveR Demo issue key, such as HDO-1.
 
+
     - key: get-employee-jira-issues
       name: Get employee Jira issues
       function: employee-jira-issues
       actionVerb: GET
       description: |
-        Retrieve Jira issues assigned to a selected employee
-        using their Atlassian account ID.
-        Includes active and completed issues within the
-        HandoveR Demo project.
-        This action is read-only.
-        Results may be incomplete if pagination limits are reached.
+        Retrieve Jira issues for an authorised offboarding case
+        using secure server-side employee mapping.
+        Includes active and completed issues.
+        Results may be incomplete.
       inputs:
-        accountId:
-          title: Employee Atlassian account ID
+        caseId:
+          title: Offboarding case ID
           type: string
           required: true
-          description: |
-            The verified Atlassian account ID of the selected
-            employee. Never invent or guess an account ID.
-
+          description: The demo case ID is alex-tan-demo-2026.
 
     - key: get-confluence-evidence
       name: Get Confluence evidence

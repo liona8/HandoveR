@@ -1,11 +1,20 @@
-
 import api, { route } from '@forge/api';
+import {
+  authorizeRovoRequester,
+  rovoUnauthorizedResponse,
+} from '../utils/rovo-authorization.js';
 
 /**
  * Retrieve Jira issue evidence using the current user's
  * permissions. This action is read-only.
  */
-export async function getJiraIssueEvidence(payload) {
+export async function getJiraIssueEvidence(payload, context) {
+  // Verify requester authorisation before retrieving Jira data.
+  const authorization = authorizeRovoRequester(context);
+
+  if (!authorization.authorized) {
+    return rovoUnauthorizedResponse();
+  }
   console.log('[HandoveR] Jira evidence action invoked');
 
   // Validate the supplied issue key.

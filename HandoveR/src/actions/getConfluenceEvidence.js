@@ -1,5 +1,9 @@
 
 import api, { route } from '@forge/api';
+import {
+  authorizeRovoRequester,
+  rovoUnauthorizedResponse,
+} from '../utils/rovo-authorization.js';
 
 // MVP: Restrict retrieval to our fictional demo space.
 const DEMO_SPACE_ID = '3112965';
@@ -25,7 +29,13 @@ function storageToText(storage) {
 
 // Retrieve employee-related Confluence documentation.
 // This action is read-only and never modifies pages.
-export async function getConfluenceEvidence(payload) {
+export async function getConfluenceEvidence(payload, context) {
+  // Verify requester authorisation before retrieving documents.
+  const authorization = authorizeRovoRequester(context);
+
+  if (!authorization.authorized) {
+    return rovoUnauthorizedResponse();
+  }
   console.log('[HandoveR] Confluence evidence action invoked');
 
   const input = payload?.employeeName;

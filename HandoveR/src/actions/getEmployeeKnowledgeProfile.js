@@ -1,9 +1,19 @@
+import {
+  authorizeRovoRequester,
+  rovoUnauthorizedResponse,
+} from '../utils/rovo-authorization.js';
 
 /**
  * Read-only Rovo Action for retrieving fictional
  * employee knowledge profiles.
  */
-export function getEmployeeKnowledgeProfile(payload) {
+export function getEmployeeKnowledgeProfile(payload, context) {
+  // Verify requester authorisation before accessing employee data.
+  const authorization = authorizeRovoRequester(context);
+
+  if (!authorization.authorized) {
+    return rovoUnauthorizedResponse();
+  }
   // Safe diagnostic log without employee information.
   console.log('[HandoveR] Employee profile action invoked');
 
