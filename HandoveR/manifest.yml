@@ -395,6 +395,7 @@ permissions:
   scopes:
     - read:jira-work
     - search:confluence
+    - read:page:confluence
     - storage:app
 app:
   runtime:
