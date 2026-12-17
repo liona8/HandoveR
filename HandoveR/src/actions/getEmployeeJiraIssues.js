@@ -13,6 +13,10 @@ import {
 } from '../services/jira-service.js';
 
 import {
+  confluenceService,
+} from '../services/confluence-service.js';
+
+import {
   createOffboardingRetrievalService,
 } from '../services/offboarding-retrieval-service.js';
 
@@ -25,6 +29,7 @@ import {
 const retrievalService = createOffboardingRetrievalService({
   caseService: offboardingCaseService,
   jiraService,
+  confluenceService,
   getConfig: getRuntimeConfig,
 });
 
@@ -55,7 +60,8 @@ export async function getEmployeeJiraIssues(payload, context) {
   // Retrieve issues using the secure server-side mapping.
   const result = await retrievalService.retrieveEmployeeJiraIssues(
     authorization.requesterAccountId,
-    { caseId }
+    { caseId },
+    { includeConfluence: false }
   );
 
   const success = ['success', 'partial', 'empty'].includes(
