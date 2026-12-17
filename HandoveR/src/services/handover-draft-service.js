@@ -1,4 +1,4 @@
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 import { randomUUID } from 'node:crypto';
 import {
     DEFAULT_DEMO_CASE,
@@ -224,8 +224,138 @@ export const createHandoverDraftService = ({
         }
     };
 
+    // Retrieve saved drafts for an authorised offboarding case.
+    const listDrafts = async ({
+        caseId,
+        requesterAccountId,
+        cursor,
+    } = {}) => {
+
+        // Identity must come from authorised Forge context.
+        if (!isValidAccountId(requesterAccountId)) {
+            return failure(
+                'UNAUTHORIZED',
+                'Unable to verify requester identity.'
+            );
+        }
+
+        // Restrict retrieval to the supported demo case.
+        if (caseId !== DEFAULT_DEMO_CASE.caseId) {
+            return failure(
+                'INVALID_CASE',
+                'Invalid offboarding case.'
+            );
+        }
+
+        // Validate the optional pagination cursor.
+        if (
+            cursor !== undefined
+            && !validText(cursor, 4096)
+        ) {
+            return failure(
+                'INVALID_CURSOR',
+                'Invalid pagination cursor.'
+            );
+        }
+
+        try {
+            const caseRecord =
+                await caseService.getDemoCase();
+
+            if (
+                caseRecord?.caseId !== caseId
+                || caseRecord.status !== 'active'
+                || caseRecord.isDemoMapping !== true
+            ) {
+                return failure(
+                    'CASE_UNAVAILABLE',
+                    'The offboarding case is unavailable.'
+                );
+            }
+
+            const prefix = `handover-draft:${caseId}:`;
+
+            // Retrieve only drafts belonging to this case.
+            let query = store.query()
+                .where(
+                    'key',
+                    WhereConditions.beginsWith(prefix)
+                )
+                .limit(10);
+
+            // Retrieve the next page when requested.
+            if (cursor !== undefined) {
+                query = query.cursor(cursor);
+            }
+
+            const result = await query.getMany();
+
+            const drafts = [];
+
+            for (const entry of result.results) {
+                const draft = entry.value;
+
+                // Reject unexpected or inconsistent records.
+                if (
+                    !draft
+                    || draft.caseId !== caseId
+                    || !validText(draft.draftId, 100)
+                    || entry.key !== `${prefix}${draft.draftId}`
+                    || !Array.isArray(draft.tasks)
+                ) {
+                    return failure(
+                        'INVALID_DRAFT_RECORD',
+                        'A stored draft could not be validated.'
+                    );
+                }
+
+                // Return only fields required by the UI.
+                // Internal requester account IDs are excluded.
+                drafts.push({
+                    draftId: draft.draftId,
+                    caseId: draft.caseId,
+                    source: draft.source,
+                    status: draft.status,
+                    createdAt: draft.createdAt,
+                    requiresHumanApproval: true,
+                    taskCount: draft.tasks.length,
+
+                    tasks: draft.tasks.map((task) => ({
+                        taskId: task.taskId,
+                        title: task.title,
+                        priority: task.priority,
+                        reason: task.reason,
+                        expectedDeliverable:
+                            task.expectedDeliverable,
+                        supportingEvidence:
+                            task.supportingEvidence,
+                        status: task.status,
+                        jiraIssueKey: task.jiraIssueKey,
+                    })),
+                });
+            }
+
+            return {
+                success: true,
+                caseId,
+                draftCount: drafts.length,
+                drafts,
+                nextCursor: result.nextCursor ?? null,
+                hasMore: Boolean(result.nextCursor),
+                requiresHumanApproval: true,
+            };
+
+        } catch {
+            return failure(
+                'DRAFT_RETRIEVAL_FAILED',
+                'Unable to retrieve handover drafts.'
+            );
+        }
+    };
+
     return {
         saveDrafts,
+        listDrafts,
     };
 };
 

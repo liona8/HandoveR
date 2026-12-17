@@ -820,6 +820,457 @@ const RovoAssistant = ({ assessment }) => {
     </Box>
   );
 };
+
+// ==================================================
+// HANDOVER TASK REVIEW
+// ==================================================
+
+const HandoverTaskReview = () => {
+  const [drafts, setDrafts] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(null);
+  const [nextCursor, setNextCursor] = useState(null);
+
+  // Retrieve saved drafts through the authorised resolver.
+  const loadDrafts = async (cursor) => {
+    if (loading) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    // A refresh starts a new retrieval.
+    if (cursor === undefined) {
+      setDrafts([]);
+      setLoaded(false);
+      setNextCursor(null);
+    }
+
+    try {
+      const result = await invoke(
+        'listHandoverDrafts',
+        {
+          caseId: 'alex-tan-demo-2026',
+          ...(cursor !== undefined ? { cursor } : {}),
+        }
+      );
+
+      if (
+        result?.success !== true ||
+        !Array.isArray(result.drafts)
+      ) {
+        setError(
+          result?.error ??
+          'Unable to retrieve handover drafts.'
+        );
+
+        return;
+      }
+
+      // Append additional pages without duplicate drafts.
+      setDrafts((previous) => {
+        const combined = cursor === undefined
+          ? result.drafts
+          : [...previous, ...result.drafts];
+
+        return Array.from(
+          new Map(
+            combined.map((draft) => [
+              draft.draftId,
+              draft,
+            ])
+          ).values()
+        );
+      });
+
+      setNextCursor(
+        result.hasMore
+          ? result.nextCursor
+          : null
+      );
+
+      setLoaded(true);
+
+    } catch {
+      setError(
+        'Unable to load handover drafts. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Calculate counts from the retrieved drafts.
+  const tasks = drafts.flatMap(
+    (draft) => draft.tasks
+  );
+
+  const pendingCount = tasks.filter(
+    (task) => task.status === 'pending_approval'
+  ).length;
+
+  const approvedCount = tasks.filter(
+    (task) => task.status === 'approved'
+  ).length;
+
+  const rejectedCount = tasks.filter(
+    (task) => task.status === 'rejected'
+  ).length;
+
+  const summaryItems = [
+    {
+      label: 'Pending',
+      count: pendingCount,
+      appearance: 'moved',
+      background: 'color.background.warning',
+    },
+    {
+      label: 'Approved',
+      count: approvedCount,
+      appearance: 'success',
+      background: 'color.background.success',
+    },
+    {
+      label: 'Rejected',
+      count: rejectedCount,
+      appearance: 'removed',
+      background: 'color.background.danger',
+    },
+  ];
+
+  const statusLabels = {
+    pending_approval: 'Pending approval',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    created: 'Jira issue created',
+  };
+
+  const statusAppearances = {
+    pending_approval: 'moved',
+    approved: 'success',
+    rejected: 'removed',
+    created: 'success',
+  };
+
+  const priorityAppearances = {
+    High: 'removed',
+    Medium: 'moved',
+    Low: 'default',
+  };
+
+  return (
+    <Box xcss={CARD_STYLE}>
+      <Stack space="space.200">
+
+        {/* Review section header */}
+        <Box xcss={HEADER_STYLE}>
+          <Stack space="space.100">
+            <Heading size="large">
+              Handover Task Review
+            </Heading>
+
+            <Inline>
+              <Lozenge appearance="inprogress">
+                Human Approval Workflow
+              </Lozenge>
+            </Inline>
+
+            <Text>
+              Review AI-generated handover recommendations
+              before creating Jira tasks.
+            </Text>
+
+            <Text>
+              Alex Tan - Fictional employee demo
+            </Text>
+          </Stack>
+        </Box>
+
+        {/* Retrieve or refresh saved recommendations */}
+        <Button
+          appearance="primary"
+          onClick={() => loadDrafts()}
+          isDisabled={loading}
+        >
+          {loading
+            ? 'Loading handover drafts...'
+            : loaded
+              ? 'Refresh Handover Drafts'
+              : 'Load Handover Drafts'}
+        </Button>
+
+        {loading && <Spinner />}
+
+        {/* Safe retrieval error */}
+        {error && (
+          <SectionMessage
+            title="Draft retrieval unavailable"
+            appearance="error"
+          >
+            <Text>{error}</Text>
+          </SectionMessage>
+        )}
+
+        {/* Initial state */}
+        {!loaded && !loading && !error && (
+          <Box xcss={NEUTRAL_STYLE}>
+            <Stack space="space.100">
+              <Heading size="small">
+                Ready for human review
+              </Heading>
+
+              <Text>
+                Generate recommendations using the
+                Rovo Knowledge Agent and confirm
+                saving them as pending drafts.
+              </Text>
+
+              <Text>
+                Then load or refresh this section
+                to review the saved recommendations.
+              </Text>
+            </Stack>
+          </Box>
+        )}
+
+        {/* Retrieved draft summary */}
+        {loaded && (
+          <Stack space="space.200">
+
+            <Heading size="medium">
+              Review Overview
+            </Heading>
+
+            <Text>
+              Loaded draft batches: {drafts.length}
+            </Text>
+
+            <Text>
+              Loaded handover tasks: {tasks.length}
+            </Text>
+
+            <Inline
+              space="space.100"
+              rowSpace="space.100"
+              shouldWrap
+            >
+              {summaryItems.map((item) => (
+                <Box
+                  key={item.label}
+                  xcss={xcss({
+                    backgroundColor: item.background,
+                    borderRadius: 'radius.small',
+                    padding: 'space.200',
+                    minWidth: '90px',
+                    flexGrow: 1,
+                  })}
+                >
+                  <Stack space="space.100">
+                    <Heading size="xlarge">
+                      {item.count}
+                    </Heading>
+
+                    <Inline>
+                      <Lozenge
+                        appearance={item.appearance}
+                      >
+                        {item.label}
+                      </Lozenge>
+                    </Inline>
+                  </Stack>
+                </Box>
+              ))}
+            </Inline>
+
+            {nextCursor && (
+              <Text>
+                Additional drafts are available.
+                Counts represent loaded records only.
+              </Text>
+            )}
+
+            {/* Empty state */}
+            {drafts.length === 0 && (
+              <SectionMessage
+                title="No saved handover drafts"
+                appearance="information"
+              >
+                <Text>
+                  Use the Rovo Knowledge Agent to
+                  generate and save recommendations.
+                </Text>
+              </SectionMessage>
+            )}
+
+            {/* Display each saved draft batch */}
+            {drafts.map((draft) => (
+              <Stack
+                key={draft.draftId}
+                space="space.200"
+              >
+                <Box xcss={DIVIDER_STYLE} />
+
+                <Heading size="medium">
+                  Handover Recommendations
+                </Heading>
+
+                <Text>
+                  Source: {
+                    draft.source === 'rovo'
+                      ? 'Atlassian Rovo'
+                      : 'Unknown'
+                  }
+                </Text>
+
+                <Text>
+                  Saved at (UTC): {draft.createdAt}
+                </Text>
+
+                <Text>
+                  Draft ID: {draft.draftId}
+                </Text>
+
+                {/* Individual task cards */}
+                {draft.tasks.map((task) => (
+                  <Box
+                    key={task.taskId}
+                    xcss={CARD_STYLE}
+                  >
+                    <Stack space="space.200">
+
+                      <Inline
+                        space="space.100"
+                        shouldWrap
+                      >
+                        <Lozenge
+                          appearance={
+                            priorityAppearances[
+                              task.priority
+                            ] ?? 'default'
+                          }
+                        >
+                          {task.priority} priority
+                        </Lozenge>
+
+                        <Lozenge
+                          appearance={
+                            statusAppearances[
+                              task.status
+                            ] ?? 'default'
+                          }
+                        >
+                          {statusLabels[task.status]
+                            ?? 'Unknown status'}
+                        </Lozenge>
+                      </Inline>
+
+                      <Heading size="medium">
+                        {task.title}
+                      </Heading>
+
+                      <Box xcss={DIVIDER_STYLE} />
+
+                      <Heading size="small">
+                        Reason
+                      </Heading>
+
+                      <Text>{task.reason}</Text>
+
+                      <Heading size="small">
+                        Expected Deliverable
+                      </Heading>
+
+                      <Text>
+                        {task.expectedDeliverable}
+                      </Text>
+
+                      <Heading size="small">
+                        Supporting Evidence
+                      </Heading>
+
+                      <Box xcss={NEUTRAL_STYLE}>
+                        <Text>
+                          {task.supportingEvidence}
+                        </Text>
+                      </Box>
+
+                      <Text>
+                        Jira issue: {
+                          task.jiraIssueKey
+                            ?? 'Not created'
+                        }
+                      </Text>
+
+                      {/* Approval controls are not active yet */}
+                      {task.status ===
+                        'pending_approval' && (
+                        <Inline
+                          space="space.100"
+                          shouldWrap
+                        >
+                          <Button
+                            appearance="primary"
+                            isDisabled
+                          >
+                            Approve
+                          </Button>
+
+                          <Button
+                            appearance="default"
+                            isDisabled
+                          >
+                            Reject
+                          </Button>
+                        </Inline>
+                      )}
+
+                    </Stack>
+                  </Box>
+                ))}
+              </Stack>
+            ))}
+
+            {/* Pagination */}
+            {nextCursor && (
+              <Button
+                appearance="default"
+                onClick={() =>
+                  loadDrafts(nextCursor)
+                }
+                isDisabled={loading}
+              >
+                Load More Drafts
+              </Button>
+            )}
+
+          </Stack>
+        )}
+
+        {/* Mandatory human oversight */}
+        <SectionMessage
+          title="Human approval required"
+          appearance="information"
+        >
+          <Text>
+            This review section is currently read-only.
+            Approval and rejection controls will be
+            enabled after secure approval operations
+            are implemented.
+          </Text>
+
+          <Text>
+            No Jira issues are created by loading
+            or reviewing handover drafts.
+          </Text>
+        </SectionMessage>
+
+      </Stack>
+    </Box>
+  );
+};
+
 // ==================================================
 // 11. MAIN APPLICATION
 // ==================================================
@@ -997,6 +1448,8 @@ const App = () => {
           <RovoAssistant
             assessment={assessment}
           />
+
+<HandoverTaskReview />
           {/* Knowledge area results */}
           <Stack space="space.100">
             <Heading size="large">
