@@ -346,3 +346,53 @@ test('Jira API failure after one page returns explicit partial results', async (
   assert.equal(result.partial, true);
   assert.equal(result.errorCode, 'JIRA_API_FAILED');
 });
+
+test('Jira-only retrieval skips Confluence search', async () => {
+  const issue = {
+    key: 'HDO-777',
+    summary: 'Example issue',
+    issueType: 'Task',
+    status: 'In Progress',
+    priority: 'High',
+    assignee: 'Team Member',
+    updated: '2026-12-14T10:00:00.000Z',
+    url: 'https://example.atlassian.net/browse/HDO-777',
+  };
+
+  const { service, searchedIssueKeys } = makeRetrievalService({
+    jiraResult: {
+      issues: [issue],
+      hasMore: false,
+      partial: false,
+      errorCode: null,
+    },
+  });
+
+  const response = await service.retrieveEmployeeJiraIssues(
+    'requester-123',
+    { caseId: 'alex-tan-demo-2026' },
+    { includeConfluence: false }
+  );
+
+  assert.equal(response.status, 'success');
+  assert.deepEqual(response.issues, [issue]);
+  assert.equal(response.confluence.status, 'not_run');
+  assert.equal(response.confluence.documents.length, 0);
+  assert.equal(searchedIssueKeys.length, 0);
+});
+
+test('Jira-only empty results leave Confluence as not run', async () => {
+  const { service, searchedIssueKeys } = makeRetrievalService();
+
+  const response = await service.retrieveEmployeeJiraIssues(
+    'requester-123',
+    { caseId: 'alex-tan-demo-2026' },
+    { includeConfluence: false }
+  );
+
+  assert.equal(response.status, 'empty');
+  assert.deepEqual(response.issues, []);
+  assert.equal(response.confluence.status, 'not_run');
+  assert.equal(response.confluence.documents.length, 0);
+  assert.equal(searchedIssueKeys.length, 0);
+});

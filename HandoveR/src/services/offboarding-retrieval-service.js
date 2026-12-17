@@ -74,7 +74,11 @@ export const createOffboardingRetrievalService = ({
     }
   };
 
-  const retrieveEmployeeJiraIssues = async (requesterAccountId, payload = {}) => {
+  const retrieveEmployeeJiraIssues = async (
+    requesterAccountId,
+    payload = {},
+    { includeConfluence = true } = {}
+  ) => {
     const safePayload = payload && typeof payload === 'object' ? payload : {};
     const caseId = typeof safePayload.caseId === 'string' ? safePayload.caseId : '';
     log.info('JIRA_RETRIEVAL_STARTED', { hasCaseId: Boolean(caseId) });
@@ -132,12 +136,12 @@ export const createOffboardingRetrievalService = ({
       : (totalRetrieved ? (partial ? 'partial' : 'success') : 'empty');
 
     let confluence = confluenceNotRun();
-    if (status === 'empty') {
+    if (includeConfluence && status === 'empty') {
       confluence = {
         ...confluenceNotRun(),
         status: 'empty',
       };
-    } else if (status !== 'error') {
+    } else if (includeConfluence && status !== 'error') {
       let documentResult;
       try {
         documentResult = await confluenceService.retrieveDocuments(
