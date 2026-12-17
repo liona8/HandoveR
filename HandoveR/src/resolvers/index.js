@@ -9,7 +9,14 @@ import { logger } from '../utils/logger.js';
 import {
   getKnowledgeRiskAssessment,
 } from '../actions/getKnowledgeRiskAssessment.js';
+import {
+  handoverDraftService,
+} from '../services/handover-draft-service.js';
 
+import {
+  authorizeRovoRequester,
+  rovoUnauthorizedResponse,
+} from '../utils/rovo-authorization.js';
 // Initialise the Forge resolver.
 const resolver = new Resolver();
 
@@ -64,6 +71,36 @@ resolver.define(
     );
   }
 );
+/**
+ * Retrieve saved handover drafts for an authorised requester.
+ *
+ * This operation is read-only and does not approve tasks
+ * or create Jira issues.
+ */
+resolver.define(
+  'listHandoverDrafts',
+  async ({ payload, context }) => {
+    logger.info('RESOLVER_INVOKED', {
+      action: 'listHandoverDrafts',
+    });
 
+    // Verify identity using trusted Forge context.
+    const authorization = authorizeRovoRequester({
+      accountId: context?.accountId,
+    });
+
+    if (!authorization.authorized) {
+      return rovoUnauthorizedResponse();
+    }
+
+    // Never accept requester identity from the frontend.
+    return handoverDraftService.listDrafts({
+      caseId: payload?.caseId,
+      requesterAccountId:
+        authorization.requesterAccountId,
+      cursor: payload?.cursor,
+    });
+  }
+);
 // Export all registered resolver functions.
 export const handler = resolver.getDefinitions();
