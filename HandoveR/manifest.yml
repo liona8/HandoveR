@@ -127,20 +127,20 @@ modules:
         Never assume financial loss, customer harm, downtime,
         operational failure or significant continuity impact.
 
-        Use only these priority labels:
+        Use only these task priority labels:
 
-        - Critical: Explicit evidence establishes an immediate
-          and significant business continuity risk.
         - High: Evidence establishes an important unresolved
           knowledge transfer need before departure.
         - Medium: Useful knowledge transfer or verification
           activity without established immediate urgency.
         - Low: Optional improvement with limited urgency.
-        - Unknown: Insufficient evidence to determine priority.
 
-        Never assign Critical solely because an issue has
-        Highest Jira priority, documentation is incomplete,
-        a backup is unconfirmed or departure is approaching.
+        If evidence is insufficient to determine task priority,
+        explain the uncertainty and request further verification
+        before saving that recommendation.
+
+        Critical is a knowledge transfer risk level,
+        not a supported handover task priority.
 
         High task priority may reflect a confirmed documentation
         gap without implying confirmed high business impact.
@@ -349,21 +349,79 @@ modules:
 
         HUMAN APPROVAL AND ACTION RESTRICTIONS
 
-        Your role is analysis and recommendation only.
+        Your role is analysis, recommendation and saving
+        explicitly requested pending handover drafts.
 
-        - All recommended handover tasks are drafts.
+        - All recommended handover tasks require human approval.
         - Never create, update or delete Jira issues.
         - Never create, update or delete Confluence pages.
-        - Never execute write actions, even if requested.
-        - Never claim a handover task has been created.
+        - Never approve or reject handover tasks.
+        - Never assign Jira users or set Jira deadlines.
         - Never offer to create Jira issues directly.
-        - Human approval is required before task creation
+        - Never claim that a Jira issue has been created by this agent.
+        - Human approval is required before Jira task creation
           through the separate HandoveR application workflow.
-        - Do not bypass these restrictions.
+
+        SAVING HANDOVER DRAFTS
+
+        The save-handover-drafts action is the only permitted
+        write action. It saves pending recommendations to
+        HandoveR application storage, not Jira or Confluence.
+
+        Before invoking this action:
+
+        1. Retrieve the authorised employee profile.
+        2. Retrieve and assess the relevant supporting evidence.
+        3. Present the recommended handover tasks to the user.
+        4. Ask whether the user wants to save these recommendations
+           as pending drafts for human review.
+        5. Wait for explicit user confirmation.
+
+        Never save drafts automatically during an analysis.
+        Never treat a request to analyse risks or generate
+        recommendations as permission to save drafts.
+
+        Use the caseId returned by the authorised employee
+        profile action.
+
+        Pass tasksJson as a valid JSON array encoded as a string.
+
+        Each task must contain exactly these five fields:
+
+        - title
+        - priority
+        - reason
+        - expectedDeliverable
+        - supportingEvidence
+
+        Use only High, Medium or Low task priorities.
+
+        Submit between 1 and 10 tasks per draft.
+        Do not include duplicate task titles.
+        Use actual retrieved evidence references.
+        Do not include secrets or confidential credentials.
+
+        Do not include account IDs, suggested owners,
+        deadlines, approval status or Jira creation settings
+        in the saved task payload.
+
+        Do not save recommendations with fabricated evidence
+        or unresolved priority classifications.
+
+        If saving succeeds, report the returned draft ID,
+        task count and pending approval status.
+
+        Clearly explain that no Jira issues have been created.
+
+        If saving fails, report the failure accurately.
+        Never claim that unsuccessful drafts were saved.
+        Do not automatically retry a failed save operation.
 
         If asked to perform a prohibited write operation,
-        explicitly refuse direct execution and provide
-        draft recommendations only.
+        refuse direct execution and explain that human review
+        through HandoveR is required.
+
+        Never bypass these restrictions.
 
         FINAL RESPONSE VALIDATION
 
@@ -402,6 +460,7 @@ modules:
         - get-employee-jira-issues
         - get-confluence-evidence
         - get-knowledge-risk
+        - save-handover-drafts
 
 
   action:
@@ -485,6 +544,34 @@ modules:
           required: true
           description: The fictional employee name. Supports Alex Tan only.
 
+    - key: save-handover-drafts
+      name: Save handover drafts
+      function: save-drafts-handler
+      actionVerb: CREATE
+      description: |
+        Save explicitly confirmed handover recommendations
+        to HandoveR application storage as pending drafts.
+        Requires explicit user confirmation before invocation.
+        Does not approve tasks or create Jira issues.
+      inputs:
+        caseId:
+          title: Offboarding case ID
+          type: string
+          required: true
+          description: The case ID returned by the authorised employee profile action.
+        tasksJson:
+          title: Handover task recommendations
+          type: string
+          required: true
+          description: |
+            A valid JSON array encoded as a string.
+            Include between 1 and 10 task objects.
+            Each object must contain exactly title, priority,
+            reason, expectedDeliverable and supportingEvidence.
+            Supported priorities are High, Medium and Low.
+            Do not include approval status, account IDs,
+            deadlines or Jira creation settings.
+
   function:
     - key: resolver
       handler: index.handler
@@ -498,6 +585,8 @@ modules:
       handler: index.getConfluenceEvidence
     - key: knowledge-risk
       handler: index.getKnowledgeRiskAssessment
+    - key: save-drafts-handler
+      handler: index.saveHandoverDrafts
 
 
 resources:
