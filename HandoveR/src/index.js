@@ -23,3 +23,8 @@ export {
 } from './actions/getConfluenceEvidence';
 
 export { getKnowledgeRiskAssessment } from './actions/getKnowledgeRiskAssessment';
+
+// Save handover recommendations for human approval.
+export {
+  saveHandoverDrafts,
+} from './actions/saveHandoverDrafts';
