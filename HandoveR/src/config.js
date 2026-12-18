@@ -4,7 +4,7 @@ const DEFAULT_LOOKBACK_DAYS = 365;
 const MAX_LOOKBACK_DAYS = 3650;
 
 export const isValidAccountId = (value) =>
-  typeof value === 'string' && ACCOUNT_ID_PATTERN.test(value);
+  typeof value === 'string' && ACCOUNT_ID_PATTERN.test(value.trim());
 
 export const getRuntimeConfig = (environment = process.env) => {
   const rawRequesterIds = environment.AUTHORIZED_REQUESTER_ACCOUNT_IDS || '';

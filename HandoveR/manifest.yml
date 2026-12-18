@@ -597,6 +597,7 @@ resources:
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
     - search:confluence
     - read:page:confluence
     - storage:app

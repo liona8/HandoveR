@@ -320,17 +320,28 @@ export const createHandoverDraftService = ({
                     requiresHumanApproval: true,
                     taskCount: draft.tasks.length,
 
-                    tasks: draft.tasks.map((task) => ({
-                        taskId: task.taskId,
-                        title: task.title,
-                        priority: task.priority,
-                        reason: task.reason,
-                        expectedDeliverable:
-                            task.expectedDeliverable,
-                        supportingEvidence:
-                            task.supportingEvidence,
-                        status: task.status,
-                        jiraIssueKey: task.jiraIssueKey,
+                    tasks: await Promise.all(draft.tasks.map(async (task) => {
+                        // Jira creation state is stored separately per task so
+                        // concurrent creations cannot overwrite draft updates.
+                        const creation = await store.get(
+                            `jira-task-creation:${caseId}:${draft.draftId}:${task.taskId}`
+                        );
+
+                        return {
+                            taskId: task.taskId,
+                            title: task.title,
+                            priority: task.priority,
+                            reason: task.reason,
+                            expectedDeliverable:
+                                task.expectedDeliverable,
+                            supportingEvidence:
+                                task.supportingEvidence,
+                            status: task.status,
+                            jiraIssueKey:
+                                task.jiraIssueKey
+                                || creation?.jiraIssueKey
+                                || null,
+                        };
                     })),
                 });
             }

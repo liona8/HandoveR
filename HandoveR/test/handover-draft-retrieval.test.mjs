@@ -90,6 +90,13 @@ function makeService({
     };
 
     const store = {
+        async get() {
+            if (storageError) {
+                throw new Error('Internal storage error');
+            }
+            return undefined;
+        },
+
         query() {
             calls.queries++;
             return query;
