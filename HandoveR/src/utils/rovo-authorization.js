@@ -56,6 +56,59 @@ export function authorizeRovoRequester(context) {
 }
 
 /**
+ * Verify that the requester is explicitly authorised to recover
+ * failed Jira task creations.
+ *
+ * Uses trusted Forge function context only.
+ * Never use AI-generated payload values for authorisation.
+ */
+export function authorizeRecoveryRequester(context) {
+  const principalId = context?.principal?.accountId;
+  const contextId = context?.accountId;
+
+  // Reject conflicting identity information.
+  if (
+    principalId &&
+    contextId &&
+    principalId !== contextId
+  ) {
+    return {
+      authorized: false,
+      code: 'UNAUTHORIZED',
+    };
+  }
+
+  const requesterAccountId = principalId ?? contextId;
+
+  // Deny access when trusted identity is unavailable.
+  if (!isValidAccountId(requesterAccountId)) {
+    return {
+      authorized: false,
+      code: 'UNAUTHORIZED',
+    };
+  }
+
+  const config = getRuntimeConfig();
+
+  // Recovery requires a separate, explicit allowlist.
+  if (
+    !config.authorizedRecoveryAccountIds.includes(
+      requesterAccountId
+    )
+  ) {
+    return {
+      authorized: false,
+      code: 'UNAUTHORIZED',
+    };
+  }
+
+  return {
+    authorized: true,
+    requesterAccountId,
+  };
+}
+
+/**
  * Return a safe error without exposing account identifiers
  * or internal authorisation configuration.
  */

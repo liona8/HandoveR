@@ -1,8 +1,9 @@
 import api, { route } from '@forge/api';
-import { kvs } from '@forge/kvs';
+import { kvs, Filter, FilterConditions } from '@forge/kvs';
+import { offboardingCaseService } from './offboarding-case-service.js';
 import { randomUUID } from 'node:crypto';
 import { getRuntimeConfig } from '../config.js';
-import { authorizeRovoRequester } from '../utils/rovo-authorization.js';
+import { authorizeRovoRequester, authorizeRecoveryRequester } from '../utils/rovo-authorization.js';
 import { logger } from '../utils/logger.js';
 
 const ISSUE_TYPE = 'Task';
@@ -42,8 +43,12 @@ const validId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/
  */
 export const createJiraTaskCreationService = ({
   store = kvs,
+  trackingStore = kvs.entity('jira-task-tracking'),
+  transact = () => kvs.transact(),
+  caseService = offboardingCaseService,
   jiraClient = () => api.asUser(),
   authorize = authorizeRovoRequester,
+  authorizeRecovery = authorizeRecoveryRequester,
   projectKey = () => getRuntimeConfig().projectKey,
   generateId = randomUUID,
   now = () => new Date().toISOString(),
@@ -54,22 +59,76 @@ export const createJiraTaskCreationService = ({
 
   const findIssueByMarker = async (marker) => {
     const jql = `project = ${projectKey()} AND text ~ "${MARKER_PREFIX}:${marker}"`;
-    const response = await jiraClient().requestJira(route`/rest/api/3/search/jql`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jql, maxResults: 10, fields: ['summary', 'description'] }),
-    });
-    if (!response.ok) return null;
-    const page = await response.json();
+    let response;
+    try {
+      response = await jiraClient().requestJira(
+        route`/rest/api/3/search/jql`,
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            jql,
+            maxResults: 10,
+            fields: ['summary', 'description'],
+          }),
+        }
+      );
+    } catch {
+      return { status: 'unavailable' };
+    }
+
+    if (!response.ok) {
+      return { status: 'unavailable' };
+    }
+
+    let page;
+    try {
+      page = await response.json();
+    } catch {
+      return { status: 'unavailable' };
+    }
+
     const matches = (page.issues || []).filter((issue) =>
-      JSON.stringify(issue.fields?.description || '').includes(`${MARKER_PREFIX}:${marker}`));
-    return matches.length === 1 ? matches[0].key : null;
+      JSON.stringify(issue.fields?.description || '')
+        .includes(`${MARKER_PREFIX}:${marker}`)
+    );
+
+    if (matches.length === 0) {
+      return { status: 'not_found' };
+    }
+
+    if (matches.length !== 1) {
+      return { status: 'ambiguous' };
+    }
+
+    return {
+      status: 'found',
+      issueKey: matches[0].key,
+    };
   };
 
   const createApprovedTask = async ({ caseId, draftId, taskId } = {}, context) => {
     const authorization = authorize(context);
     if (!authorization.authorized) return resultError('UNAUTHORIZED', 'You are not authorised to create Jira tasks.');
     if (![caseId, draftId, taskId].every(validId)) return resultError('INVALID_TASK_REFERENCE', 'A valid case, draft, and task reference is required.');
+    let offboardingCase;
+    try {
+      offboardingCase = await caseService.getDemoCase();
+    } catch {
+      return resultError('CASE_READ_FAILED', 'Unable to verify the offboarding case.');
+    }
+
+    if (
+      !offboardingCase
+      || offboardingCase.caseId !== caseId
+      || offboardingCase.status !== 'active'
+      || offboardingCase.isDemoMapping !== true
+    ) {
+      return resultError('CASE_NOT_ACTIVE', 'The offboarding case is not active or is not a valid demo case.');
+    }
 
     let draft;
     try {
@@ -78,7 +137,7 @@ export const createJiraTaskCreationService = ({
       return resultError('KVS_READ_FAILED', 'Unable to read the stored handover draft.');
     }
     if (!draft || draft.caseId !== caseId || draft.draftId !== draftId) return resultError('DRAFT_NOT_FOUND', 'The handover draft was not found.');
-    const task = Array.isArray(draft.tasks) ? draft.tasks.find((entry) => entry.taskId === taskId) : null;
+    let task = Array.isArray(draft.tasks) ? draft.tasks.find((entry) => entry.taskId === taskId) : null;
     if (!task) return resultError('TASK_NOT_FOUND', 'The handover task was not found.');
     if (task.status !== 'approved') return resultError('TASK_NOT_APPROVED', 'Only an approved handover task can be created in Jira.');
     if (!task.title || !task.reason || !task.expectedDeliverable || !task.supportingEvidence) return resultError('INVALID_TASK', 'The approved task is missing required Jira fields.');
@@ -89,7 +148,7 @@ export const createJiraTaskCreationService = ({
     const key = trackingKey(caseId, draftId, taskId);
     let tracking;
     try {
-      tracking = await store.get(key);
+      tracking = await trackingStore.get(key);
     } catch {
       return resultError('KVS_READ_FAILED', 'Unable to check Jira task creation state.');
     }
@@ -106,8 +165,9 @@ export const createJiraTaskCreationService = ({
     }
     if (staleClaim || tracking?.status === 'uncertain') {
       try {
-        const reconciledKey = await findIssueByMarker(tracking.marker);
-        if (reconciledKey) {
+        const reconciliation = await findIssueByMarker(tracking.marker);
+        if (reconciliation.status === 'found') {
+          const reconciledKey = reconciliation.issueKey;
           const completed = { ...tracking, status: 'created', jiraIssueKey: reconciledKey, completedAt: now() };
           await store.set(key, completed, { keyPolicy: 'OVERRIDE' });
           return { success: true, status: 'created', issueKey: reconciledKey, reconciled: true };
@@ -139,6 +199,36 @@ export const createJiraTaskCreationService = ({
       } catch { /* return a safe claim conflict below */ }
       return resultError('CREATION_IN_PROGRESS', 'Another request has claimed this Jira task.');
     }
+
+    // Re-read the approved task immediately before Jira creation.
+    let latestDraft;
+    try {
+      latestDraft = await readDraft(caseId, draftId);
+    } catch {
+      await store.set(key, {
+        ...claim,
+        status: 'failed',
+        lastErrorCode: 'APPROVAL_RECHECK_FAILED',
+      }, { keyPolicy: 'OVERRIDE' }).catch(() => {});
+
+      return resultError('KVS_READ_FAILED', 'Unable to recheck task approval before Jira creation.');
+    }
+
+    const latestTask = Array.isArray(latestDraft?.tasks)
+      ? latestDraft.tasks.find((entry) => entry.taskId === taskId)
+      : null;
+
+    if (!latestTask || latestTask.status !== 'approved') {
+      await store.set(key, {
+        ...claim,
+        status: 'failed',
+        lastErrorCode: 'TASK_NOT_APPROVED',
+      }, { keyPolicy: 'OVERRIDE' }).catch(() => {});
+
+      return resultError('TASK_NOT_APPROVED', 'The task is no longer approved for Jira creation.');
+    }
+
+    task = latestTask;
 
     let response;
     try {
@@ -193,7 +283,199 @@ export const createJiraTaskCreationService = ({
     return { success: true, status: 'created', issueKey: created.key, attemptId };
   };
 
-  return { createApprovedTask };
+  const recoverFailedTaskCreation = async (
+    { caseId, draftId, taskId } = {},
+    context
+  ) => {
+    // Recovery requires a separate, trusted administrator allowlist.
+    const authorization = authorizeRecovery(context);
+    if (!authorization.authorized) {
+      return resultError('UNAUTHORIZED', 'You are not authorised to recover Jira task creation.');
+    }
+
+    if (![caseId, draftId, taskId].every(validId)) {
+      return resultError('INVALID_TASK_REFERENCE', 'A valid case, draft, and task reference is required.');
+    }
+
+    // Confirm that the demo case is still active.
+    let offboardingCase;
+    try {
+      offboardingCase = await caseService.getDemoCase();
+    } catch {
+      return resultError('CASE_READ_FAILED', 'Unable to verify the offboarding case.');
+    }
+
+    if (
+      !offboardingCase
+      || offboardingCase.caseId !== caseId
+      || offboardingCase.status !== 'active'
+      || offboardingCase.isDemoMapping !== true
+    ) {
+      return resultError('CASE_NOT_ACTIVE', 'The offboarding case is not active or is not a valid demo case.');
+    }
+
+    const key = trackingKey(caseId, draftId, taskId);
+
+    let tracking;
+    try {
+      tracking = await store.get(key);
+    } catch {
+      return resultError('KVS_READ_FAILED', 'Unable to read Jira task creation state.');
+    }
+
+    if (tracking?.status !== 'failed') {
+      return resultError('RECOVERY_NOT_ALLOWED', 'Only failed Jira task creations can be recovered.');
+    }
+
+    const recoverableErrors = new Set([
+      'JIRA_PERMISSION_DENIED',
+      'JIRA_VALIDATION_FAILED',
+    ]);
+
+    if (!recoverableErrors.has(tracking.lastErrorCode)) {
+      return resultError('RECOVERY_NOT_ALLOWED', 'This failure type cannot be automatically recovered.');
+    }
+
+    if (!tracking.marker) {
+      return resultError('RECOVERY_BLOCKED', 'The Jira creation marker is missing.');
+    }
+
+    // Verify that the original task still exists and remains approved.
+    let draft;
+    try {
+      draft = await readDraft(caseId, draftId);
+    } catch {
+      return resultError('KVS_READ_FAILED', 'Unable to verify the approved handover task.');
+    }
+
+    if (!draft || draft.caseId !== caseId || draft.draftId !== draftId) {
+      return resultError('DRAFT_NOT_FOUND', 'The handover draft was not found.');
+    }
+
+    const task = Array.isArray(draft.tasks)
+      ? draft.tasks.find((entry) => entry.taskId === taskId)
+      : null;
+
+    if (!task || task.status !== 'approved') {
+      return resultError('TASK_NOT_APPROVED', 'The task must remain approved before recovery.');
+    }
+
+    if (task.jiraIssueKey) {
+      return resultError('RECOVERY_BLOCKED', 'The task already contains a Jira issue key.');
+    }
+
+    // Never reset tracking when Jira cannot establish the outcome.
+    let reconciliation;
+    try {
+      reconciliation = await findIssueByMarker(tracking.marker);
+    } catch {
+      return resultError('RECOVERY_BLOCKED', 'Unable to verify whether Jira already created the issue.');
+    }
+
+    if (reconciliation.status === 'found') {
+      const conditions = new Filter()
+        .and('status', FilterConditions.equalTo('failed'))
+        .and('attemptId', FilterConditions.equalTo(tracking.attemptId));
+
+      try {
+        await transact()
+          .set(
+            key,
+            {
+              ...tracking,
+              status: 'created',
+              jiraIssueKey: reconciliation.issueKey,
+              completedAt: now(),
+            },
+            {
+              entityName: 'jira-task-tracking',
+              conditions,
+            }
+          )
+          .execute();
+      } catch {
+        return resultError(
+          'RECOVERY_BLOCKED',
+          'The tracking record changed during recovery. Please check its current state.'
+        );
+      }
+
+      let updatedTracking;
+      try {
+        updatedTracking = await trackingStore.get(key);
+      } catch {
+        return resultError(
+          'KVS_READ_FAILED',
+          'Unable to verify the updated Jira creation record.'
+        );
+      }
+
+      if (
+        updatedTracking?.status !== 'created' ||
+        updatedTracking.attemptId !== tracking.attemptId ||
+        updatedTracking.jiraIssueKey !== reconciliation.issueKey
+      ) {
+        return resultError(
+          'RECOVERY_BLOCKED',
+          'The tracking record changed during recovery. Please check its current state.'
+        );
+      }
+
+      return {
+        success: true,
+        status: 'created',
+        issueKey: reconciliation.issueKey,
+        reconciled: true,
+      };
+    }
+
+    if (reconciliation.status !== 'not_found') {
+      return resultError('RECOVERY_BLOCKED', 'Jira could not conclusively confirm that no issue exists.');
+    }
+
+    const conditions = new Filter()
+      .and('status', FilterConditions.equalTo('failed'))
+      .and('attemptId', FilterConditions.equalTo(tracking.attemptId));
+
+    try {
+      await transact()
+        .delete(key, {
+          entityName: 'jira-task-tracking',
+          conditions,
+        })
+        .execute();
+    } catch {
+      return resultError(
+        'RECOVERY_BLOCKED',
+        'The tracking record changed during recovery. It was not reset.'
+      );
+    }
+
+    let remainingTracking;
+    try {
+      remainingTracking = await trackingStore.get(key);
+    } catch {
+      return resultError(
+        'KVS_READ_FAILED',
+        'Unable to verify the recovery deletion.'
+      );
+    }
+
+    if (remainingTracking) {
+      return resultError(
+        'RECOVERY_BLOCKED',
+        'The tracking record still exists. Recovery was not confirmed.'
+      );
+    }
+
+    return {
+      success: true,
+      status: 'recovered',
+      message: 'The failed creation record was reset. The approved task can now be submitted again.',
+    };
+  };
+
+  return { createApprovedTask, recoverFailedTaskCreation };
 };
 
 export const jiraTaskCreationService = createJiraTaskCreationService();

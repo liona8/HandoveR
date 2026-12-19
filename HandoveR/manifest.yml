@@ -612,3 +612,23 @@ app:
       required: true
     confluence:
       required: false
+  storage:
+    entities:
+      - name: jira-task-tracking
+        attributes:
+          status:
+            type: string
+          marker:
+            type: string
+          attemptId:
+            type: string
+          requestedAt:
+            type: string
+          requestedBy:
+            type: string
+          jiraIssueKey:
+            type: string
+          lastErrorCode:
+            type: string
+          completedAt:
+            type: string

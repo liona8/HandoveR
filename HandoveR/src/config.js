@@ -8,6 +8,11 @@ export const isValidAccountId = (value) =>
 
 export const getRuntimeConfig = (environment = process.env) => {
   const rawRequesterIds = environment.AUTHORIZED_REQUESTER_ACCOUNT_IDS || '';
+  const rawRecoveryIds = environment.AUTHORIZED_RECOVERY_ACCOUNT_IDS || '';
+  const authorizedRecoveryAccountIds = rawRecoveryIds
+    .split(REQUESTER_LIST_SEPARATOR)
+    .map((accountId) => accountId.trim())
+    .filter(Boolean);
   const authorizedRequesterAccountIds = rawRequesterIds
     .split(REQUESTER_LIST_SEPARATOR)
     .map((accountId) => accountId.trim())
@@ -25,6 +30,7 @@ export const getRuntimeConfig = (environment = process.env) => {
       ? environment.DEMO_JIRA_ACCOUNT_ID
       : null,
     authorizedRequesterAccountIds: authorizedRequesterAccountIds.filter(isValidAccountId),
+    authorizedRecoveryAccountIds: authorizedRecoveryAccountIds.filter(isValidAccountId),
     lookbackDays,
     projectKey: 'HDO',
   };
