@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef } from "react";
 
 import ForgeReconciler, {
   Text,
@@ -12,81 +12,81 @@ import ForgeReconciler, {
   Spinner,
   Link,
   xcss,
-} from '@forge/react';
+} from "@forge/react";
 
-import { invoke, rovo } from '@forge/bridge';
+import { invoke, rovo } from "@forge/bridge";
 
 // ==================================================
 // 1. RISK CONFIGURATION
 // ==================================================
 
 const RISK_APPEARANCES = {
-  Critical: 'removed',
-  High: 'moved',
-  Medium: 'inprogress',
-  Low: 'success',
-  Incomplete: 'default',
+  Critical: "removed",
+  High: "moved",
+  Medium: "inprogress",
+  Low: "success",
+  Incomplete: "default",
 };
 
 const RISK_COLOURS = {
-  Critical: 'color.background.danger.bold',
-  High: 'color.background.warning.bold',
-  Medium: 'color.background.information.bold',
-  Low: 'color.background.success.bold',
+  Critical: "color.background.danger.bold",
+  High: "color.background.warning.bold",
+  Medium: "color.background.information.bold",
+  Low: "color.background.success.bold",
 };
 
 const RISK_SUMMARY_ITEMS = [
   {
-    key: 'critical',
-    label: 'Critical',
-    appearance: 'removed',
-    background: 'color.background.danger',
+    key: "critical",
+    label: "Critical",
+    appearance: "removed",
+    background: "color.background.danger",
   },
   {
-    key: 'high',
-    label: 'High',
-    appearance: 'moved',
-    background: 'color.background.warning',
+    key: "high",
+    label: "High",
+    appearance: "moved",
+    background: "color.background.warning",
   },
   {
-    key: 'medium',
-    label: 'Medium',
-    appearance: 'inprogress',
-    background: 'color.background.information',
+    key: "medium",
+    label: "Medium",
+    appearance: "inprogress",
+    background: "color.background.information",
   },
   {
-    key: 'low',
-    label: 'Low',
-    appearance: 'success',
-    background: 'color.background.success',
+    key: "low",
+    label: "Low",
+    appearance: "success",
+    background: "color.background.success",
   },
   {
-    key: 'incomplete',
-    label: 'Incomplete',
-    appearance: 'default',
-    background: 'color.background.neutral',
+    key: "incomplete",
+    label: "Incomplete",
+    appearance: "default",
+    background: "color.background.neutral",
   },
 ];
 
 const FACTOR_LABELS = {
-  backup: 'Backup ownership',
-  documentation: 'Documentation quality',
-  unresolvedWork: 'Unresolved Jira work',
-  departureUrgency: 'Departure urgency',
+  backup: "Backup ownership",
+  documentation: "Documentation quality",
+  unresolvedWork: "Unresolved Jira work",
+  departureUrgency: "Departure urgency",
 };
 
 const EVIDENCE_LABELS = {
-  confirmed: 'Confirmed',
-  not_confirmed: 'Not confirmed',
-  no_backup: 'No backup identified',
-  current: 'Current',
-  outdated: 'Outdated',
-  incomplete: 'Incomplete',
-  undocumented: 'Undocumented',
-  no_open_issues: 'No open issues',
-  open_issues: 'Open issues remaining',
-  highest_priority_open: 'Highest-priority open issues',
-  unknown: 'Unknown',
+  confirmed: "Confirmed",
+  not_confirmed: "Not confirmed",
+  no_backup: "No backup identified",
+  current: "Current",
+  outdated: "Outdated",
+  incomplete: "Incomplete",
+  undocumented: "Undocumented",
+  no_open_issues: "No open issues",
+  open_issues: "Open issues remaining",
+  highest_priority_open: "Highest-priority open issues",
+  unknown: "Unknown",
 };
 
 // ==================================================
@@ -94,44 +94,44 @@ const EVIDENCE_LABELS = {
 // ==================================================
 
 const CARD_STYLE = xcss({
-  backgroundColor: 'elevation.surface.raised',
-  borderColor: 'color.border',
-  borderWidth: 'border.width',
-  borderStyle: 'solid',
-  borderRadius: 'radius.small',
-  padding: 'space.200',
+  backgroundColor: "elevation.surface.raised",
+  borderColor: "color.border",
+  borderWidth: "border.width",
+  borderStyle: "solid",
+  borderRadius: "radius.small",
+  padding: "space.200",
 });
 
 const HEADER_STYLE = xcss({
-  backgroundColor: 'color.background.accent.teal.subtlest',
-  borderRadius: 'radius.small',
-  padding: 'space.300',
+  backgroundColor: "color.background.accent.teal.subtlest",
+  borderRadius: "radius.small",
+  padding: "space.300",
 });
 
 const DEPARTURE_STYLE = xcss({
-  backgroundColor: 'color.background.warning',
-  borderRadius: 'radius.small',
-  padding: 'space.200',
+  backgroundColor: "color.background.warning",
+  borderRadius: "radius.small",
+  padding: "space.200",
 });
 
 const NEUTRAL_STYLE = xcss({
-  backgroundColor: 'color.background.neutral',
-  borderRadius: 'radius.small',
-  padding: 'space.200',
+  backgroundColor: "color.background.neutral",
+  borderRadius: "radius.small",
+  padding: "space.200",
 });
 
 const DIVIDER_STYLE = xcss({
-  backgroundColor: 'color.border',
-  height: '1px',
-  width: '100%',
+  backgroundColor: "color.border",
+  height: "1px",
+  width: "100%",
 });
 
 const PROGRESS_TRACK_STYLE = xcss({
-  backgroundColor: 'color.background.neutral',
-  borderRadius: 'radius.small',
-  height: '8px',
-  width: '100%',
-  overflow: 'hidden',
+  backgroundColor: "color.background.neutral",
+  borderRadius: "radius.small",
+  height: "8px",
+  width: "100%",
+  overflow: "hidden",
 });
 
 // ==================================================
@@ -141,28 +141,26 @@ const PROGRESS_TRACK_STYLE = xcss({
 // Display the departure countdown from backend data.
 const formatDeparture = (days) => {
   if (!Number.isInteger(days)) {
-    return 'Departure date unavailable';
+    return "Departure date unavailable";
   }
 
   if (days < 0) {
     const overdueDays = Math.abs(days);
 
-    return `${overdueDays} ${overdueDays === 1 ? 'day' : 'days'
-      } overdue`;
+    return `${overdueDays} ${overdueDays === 1 ? "day" : "days"} overdue`;
   }
 
   if (days === 0) {
-    return 'Departure today';
+    return "Departure today";
   }
 
-  return `${days} ${days === 1 ? 'day' : 'days'
-    } until departure`;
+  return `${days} ${days === 1 ? "day" : "days"} until departure`;
 };
 
 // Display evidence values using readable labels.
 const formatEvidence = (value) => {
   if (value === null || value === undefined) {
-    return 'Unknown';
+    return "Unknown";
   }
 
   if (Number.isInteger(value)) {
@@ -179,13 +177,9 @@ const formatEvidence = (value) => {
 const DashboardHeader = () => (
   <Box xcss={HEADER_STYLE}>
     <Stack space="space.100">
-      <Heading size="xlarge">
-        HandoveR
-      </Heading>
+      <Heading size="xlarge">HandoveR</Heading>
 
-      <Text>
-        People leave. Knowledge stays.
-      </Text>
+      <Text>People leave. Knowledge stays.</Text>
 
       <Inline>
         <Lozenge appearance="inprogress">
@@ -203,8 +197,7 @@ const DashboardHeader = () => (
 const EmployeeCard = ({ assessment }) => {
   const days = assessment.daysUntilDeparture;
 
-  const isUrgent =
-    Number.isInteger(days) && days <= 7;
+  const isUrgent = Number.isInteger(days) && days <= 7;
 
   return (
     <Box xcss={CARD_STYLE}>
@@ -218,64 +211,38 @@ const EmployeeCard = ({ assessment }) => {
           <Text>EMPLOYEE OFFBOARDING</Text>
 
           <Lozenge
-            appearance={
-              assessment.assessmentComplete
-                ? 'success'
-                : 'moved'
-            }
+            appearance={assessment.assessmentComplete ? "success" : "moved"}
           >
             {assessment.assessmentComplete
-              ? 'Complete assessment'
-              : 'Incomplete assessment'}
+              ? "Complete assessment"
+              : "Incomplete assessment"}
           </Lozenge>
         </Inline>
 
         <Stack space="space.050">
-          <Heading size="large">
-            {assessment.employee.name}
-          </Heading>
+          <Heading size="large">{assessment.employee.name}</Heading>
 
-          <Text>
-            {assessment.employee.role}
-          </Text>
+          <Text>{assessment.employee.role}</Text>
 
-          <Text>
-            {assessment.employee.department}
-          </Text>
+          <Text>{assessment.employee.department}</Text>
         </Stack>
 
-        <Box
-          xcss={
-            isUrgent
-              ? DEPARTURE_STYLE
-              : NEUTRAL_STYLE
-          }
-        >
+        <Box xcss={isUrgent ? DEPARTURE_STYLE : NEUTRAL_STYLE}>
           <Stack space="space.100">
-            <Heading size="medium">
-              {formatDeparture(days)}
-            </Heading>
+            <Heading size="medium">{formatDeparture(days)}</Heading>
 
             <Text>
-              Last working day: {
-                assessment.employee.lastWorkingDay
-                ?? 'Unknown'
-              }
+              Last working day:{" "}
+              {assessment.employee.lastWorkingDay ?? "Unknown"}
             </Text>
           </Stack>
         </Box>
 
         <Box xcss={DIVIDER_STYLE} />
 
-        <Text>
-          Assessment date (UTC): {
-            assessment.assessmentDate
-          }
-        </Text>
+        <Text>Assessment date (UTC): {assessment.assessmentDate}</Text>
 
-        <Text>
-          Fictional employee demonstration
-        </Text>
+        <Text>Fictional employee demonstration</Text>
       </Stack>
     </Box>
   );
@@ -287,13 +254,9 @@ const EmployeeCard = ({ assessment }) => {
 
 const RiskSummary = ({ summary }) => (
   <Stack space="space.200">
-    <Heading size="large">
-      Risk Overview
-    </Heading>
+    <Heading size="large">Risk Overview</Heading>
 
-    <Text>
-      Total knowledge areas: {summary.totalAreas}
-    </Text>
+    <Text>Total knowledge areas: {summary.totalAreas}</Text>
 
     <Inline
       space="space.100"
@@ -306,21 +269,17 @@ const RiskSummary = ({ summary }) => (
           key={item.key}
           xcss={xcss({
             backgroundColor: item.background,
-            borderRadius: 'radius.small',
-            padding: 'space.200',
-            minWidth: '90px',
+            borderRadius: "radius.small",
+            padding: "space.200",
+            minWidth: "90px",
             flexGrow: 1,
           })}
         >
           <Stack space="space.100">
-            <Heading size="xlarge">
-              {summary[item.key]}
-            </Heading>
+            <Heading size="xlarge">{summary[item.key]}</Heading>
 
             <Inline>
-              <Lozenge appearance={item.appearance}>
-                {item.label}
-              </Lozenge>
+              <Lozenge appearance={item.appearance}>{item.label}</Lozenge>
             </Inline>
           </Stack>
         </Box>
@@ -328,8 +287,8 @@ const RiskSummary = ({ summary }) => (
     </Inline>
 
     <Text>
-      Risk levels represent knowledge transfer risk,
-      not verified business impact.
+      Risk levels represent knowledge transfer risk, not verified business
+      impact.
     </Text>
   </Stack>
 );
@@ -348,13 +307,10 @@ const RiskScoreBar = ({ risk }) => {
           <Text>Possible risk score</Text>
 
           <Heading size="large">
-            {risk.knownScore}-
-            {risk.maximumPossibleScore}/100
+            {risk.knownScore}-{risk.maximumPossibleScore}/100
           </Heading>
 
-          <Text>
-            Additional evidence is required.
-          </Text>
+          <Text>Additional evidence is required.</Text>
         </Stack>
       </Box>
     );
@@ -363,39 +319,28 @@ const RiskScoreBar = ({ risk }) => {
   const score = risk.score;
 
   // Validate the score before rendering its width.
-  if (
-    !Number.isFinite(score) ||
-    score < 0 ||
-    score > 100
-  ) {
+  if (!Number.isFinite(score) || score < 0 || score > 100) {
     return <Text>Risk score unavailable.</Text>;
   }
 
   const barColour =
-    RISK_COLOURS[risk.riskLevel]
-    ?? 'color.background.neutral.bold';
+    RISK_COLOURS[risk.riskLevel] ?? "color.background.neutral.bold";
 
   return (
     <Stack space="space.100">
-      <Inline
-        spread="space-between"
-        alignBlock="center"
-        shouldWrap
-      >
+      <Inline spread="space-between" alignBlock="center" shouldWrap>
         <Text>Knowledge transfer risk</Text>
 
-        <Heading size="large">
-          {score}/100
-        </Heading>
+        <Heading size="large">{score}/100</Heading>
       </Inline>
 
       <Box xcss={PROGRESS_TRACK_STYLE}>
         <Box
           xcss={xcss({
             backgroundColor: barColour,
-            height: '8px',
+            height: "8px",
             width: `${score}%`,
-            borderRadius: 'radius.small',
+            borderRadius: "radius.small",
           })}
         />
       </Box>
@@ -409,64 +354,48 @@ const RiskScoreBar = ({ risk }) => {
 
 const RiskFactorBreakdown = ({ factors }) => {
   if (!Array.isArray(factors) || factors.length === 0) {
-    return (
-      <Text>
-        Risk factor details are unavailable.
-      </Text>
-    );
+    return <Text>Risk factor details are unavailable.</Text>;
   }
 
   return (
     <Box xcss={NEUTRAL_STYLE}>
       <Stack space="space.200">
-        <Heading size="small">
-          Risk Factor Breakdown
-        </Heading>
+        <Heading size="small">Risk Factor Breakdown</Heading>
 
         {factors.map((factor) => (
-          <Stack
-            key={factor.name}
-            space="space.050"
-          >
+          <Stack key={factor.name} space="space.050">
             <Inline
               spread="space-between"
               alignBlock="center"
               space="space.100"
               shouldWrap
             >
-              <Text>
-                {FACTOR_LABELS[factor.name]
-                  ?? factor.name}
-              </Text>
+              <Text>{FACTOR_LABELS[factor.name] ?? factor.name}</Text>
 
               <Lozenge
                 appearance={
-                  factor.score === null ||
-                    factor.score === undefined
-                    ? 'default'
+                  factor.score === null || factor.score === undefined
+                    ? "default"
                     : factor.score > 0
-                      ? 'moved'
-                      : 'success'
+                      ? "moved"
+                      : "success"
                 }
               >
-                {factor.score === null ||
-                  factor.score === undefined
-                  ? 'Unknown'
+                {factor.score === null || factor.score === undefined
+                  ? "Unknown"
                   : `${factor.score}/${factor.maximum}`}
               </Lozenge>
             </Inline>
 
-            <Text>
-              Evidence: {formatEvidence(factor.value)}
-            </Text>
+            <Text>Evidence: {formatEvidence(factor.value)}</Text>
 
             <Box xcss={DIVIDER_STYLE} />
           </Stack>
         ))}
 
         <Text>
-          Scores are calculated by the HandoveR
-          Risk Engine using retrieved evidence.
+          Scores are calculated by the HandoveR Risk Engine using retrieved
+          evidence.
         </Text>
       </Stack>
     </Box>
@@ -478,32 +407,23 @@ const RiskFactorBreakdown = ({ factors }) => {
 // ==================================================
 
 const KnowledgeAreaCard = ({ area }) => {
-  const [showDetails, setShowDetails] =
-    useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   const risk = area.risk;
 
-  const relatedIssues =
-    area.evidence.relatedJiraIssues ?? [];
+  const relatedIssues = area.evidence.relatedJiraIssues ?? [];
 
   return (
     <Box xcss={CARD_STYLE}>
       <Stack space="space.200">
         <Stack space="space.100">
           <Inline>
-            <Lozenge
-              appearance={
-                RISK_APPEARANCES[risk.riskLevel]
-                ?? 'default'
-              }
-            >
+            <Lozenge appearance={RISK_APPEARANCES[risk.riskLevel] ?? "default"}>
               {risk.riskLevel}
             </Lozenge>
           </Inline>
 
-          <Heading size="medium">
-            {area.knowledgeArea}
-          </Heading>
+          <Heading size="medium">{area.knowledgeArea}</Heading>
         </Stack>
 
         <RiskScoreBar risk={risk} />
@@ -511,28 +431,20 @@ const KnowledgeAreaCard = ({ area }) => {
         <Box xcss={DIVIDER_STYLE} />
 
         <Stack space="space.100">
-          <Heading size="small">
-            Evidence References
-          </Heading>
+          <Heading size="small">Evidence References</Heading>
 
           <Text>Related Jira issues</Text>
 
           {relatedIssues.length > 0 ? (
-            <Inline
-              space="space.200"
-              shouldWrap
-            >
+            <Inline space="space.200" shouldWrap>
               {relatedIssues.map((issueKey) => (
                 <Text key={issueKey}>
                   {/^[A-Z][A-Z0-9]*-[1-9]\d*$/.test(issueKey) ? (
-                    <Link
-                      href={`/browse/${issueKey}`}
-                      openNewTab
-                    >
+                    <Link href={`/browse/${issueKey}`} openNewTab>
                       {issueKey}
                     </Link>
                   ) : (
-                    'Invalid issue reference'
+                    "Invalid issue reference"
                   )}
                 </Text>
               ))}
@@ -544,9 +456,7 @@ const KnowledgeAreaCard = ({ area }) => {
           <Text>Supporting Confluence document</Text>
 
           <Text>
-            {/^\d+$/.test(
-              String(area.evidence.confluencePageId)
-            ) ? (
+            {/^\d+$/.test(String(area.evidence.confluencePageId)) ? (
               <Link
                 href={`/wiki/pages/viewpage.action?pageId=${area.evidence.confluencePageId}`}
                 openNewTab
@@ -554,33 +464,21 @@ const KnowledgeAreaCard = ({ area }) => {
                 {area.knowledgeArea}
               </Link>
             ) : (
-              'Document link unavailable'
+              "Document link unavailable"
             )}
           </Text>
 
-          <Text>
-            Business impact: {
-              area.businessImpact ?? 'Unknown'
-            }
-          </Text>
+          <Text>Business impact: {area.businessImpact ?? "Unknown"}</Text>
         </Stack>
 
         <Button
           appearance="subtle"
-          onClick={() =>
-            setShowDetails((previous) => !previous)
-          }
+          onClick={() => setShowDetails((previous) => !previous)}
         >
-          {showDetails
-            ? 'Hide risk breakdown'
-            : 'View risk breakdown'}
+          {showDetails ? "Hide risk breakdown" : "View risk breakdown"}
         </Button>
 
-        {showDetails && (
-          <RiskFactorBreakdown
-            factors={risk.factors}
-          />
-        )}
+        {showDetails && <RiskFactorBreakdown factors={risk.factors} />}
       </Stack>
     </Box>
   );
@@ -597,74 +495,40 @@ const EvidenceCompleteness = ({ assessment }) => {
     return null;
   }
 
-  const unlinkedIssues =
-    evidence.unlinkedJiraIssues ?? [];
+  const unlinkedIssues = evidence.unlinkedJiraIssues ?? [];
 
   return (
     <Box xcss={CARD_STYLE}>
       <Stack space="space.100">
-        <Heading size="medium">
-          Evidence Coverage
-        </Heading>
+        <Heading size="medium">Evidence Coverage</Heading>
 
-        <Inline
-          spread="space-between"
-          shouldWrap
-        >
+        <Inline spread="space-between" shouldWrap>
           <Text>Jira retrieval</Text>
 
-          <Lozenge
-            appearance={
-              evidence.jiraComplete
-                ? 'success'
-                : 'moved'
-            }
-          >
-            {evidence.jiraComplete
-              ? 'Complete'
-              : 'Incomplete'}
+          <Lozenge appearance={evidence.jiraComplete ? "success" : "moved"}>
+            {evidence.jiraComplete ? "Complete" : "Incomplete"}
           </Lozenge>
         </Inline>
 
-        <Inline
-          spread="space-between"
-          shouldWrap
-        >
+        <Inline spread="space-between" shouldWrap>
           <Text>Confluence retrieval</Text>
 
           <Lozenge
-            appearance={
-              evidence.confluenceComplete
-                ? 'success'
-                : 'moved'
-            }
+            appearance={evidence.confluenceComplete ? "success" : "moved"}
           >
-            {evidence.confluenceComplete
-              ? 'Complete'
-              : 'Incomplete'}
+            {evidence.confluenceComplete ? "Complete" : "Incomplete"}
           </Lozenge>
         </Inline>
 
         <Text>
-          Invalid document records: {
-            evidence.invalidPageCount ?? 'Unknown'
-          }
+          Invalid document records: {evidence.invalidPageCount ?? "Unknown"}
         </Text>
 
-        <Text>
-          Unlinked Jira issues: {
-            unlinkedIssues.length
-          }
-        </Text>
+        <Text>Unlinked Jira issues: {unlinkedIssues.length}</Text>
 
         {unlinkedIssues.length > 0 && (
-          <SectionMessage
-            title="Unlinked Jira evidence"
-            appearance="warning"
-          >
-            <Text>
-              {unlinkedIssues.join(', ')}
-            </Text>
+          <SectionMessage title="Unlinked Jira evidence" appearance="warning">
+            <Text>{unlinkedIssues.join(", ")}</Text>
           </SectionMessage>
         )}
       </Stack>
@@ -693,9 +557,7 @@ const RovoAssistant = ({ assessment }) => {
       const enabled = await rovo.isEnabled();
 
       if (!enabled) {
-        setRovoError(
-          'Rovo is not enabled on this Atlassian site.'
-        );
+        setRovoError("Rovo is not enabled on this Atlassian site.");
         return;
       }
 
@@ -705,24 +567,24 @@ const RovoAssistant = ({ assessment }) => {
 
       const prompt = [
         `Perform a full knowledge transfer analysis for ${employeeName}.`,
-        'Retrieve the latest authorised employee, Jira and Confluence evidence.',
-        'Use the HandoveR Risk Engine for all risk scores.',
-        'Generate a personalised knowledge transfer interview guide.',
-        'Recommend prioritised handover tasks with supporting evidence.',
-        'Clearly identify missing or incomplete information.',
-        'Keep all recommended tasks pending human approval.',
-        'Do not create or modify Jira issues or Confluence pages.',
-      ].join(' ');
+        "Retrieve the latest authorised employee, Jira and Confluence evidence.",
+        "Use the HandoveR Risk Engine for all risk scores.",
+        "Generate a personalised knowledge transfer interview guide.",
+        "Recommend prioritised handover tasks with supporting evidence.",
+        "Clearly identify missing or incomplete information.",
+        "Keep all recommended tasks pending human approval.",
+        "Do not create or modify Jira issues or Confluence pages.",
+      ].join(" ");
 
       await rovo.open({
-        type: 'forge',
-        agentName: 'HandoveR Risk Agent DEV',
-        agentKey: 'handover-knowledge-agent',
+        type: "forge",
+        agentName: "HandoveR Risk Agent DEV",
+        agentKey: "handover-knowledge-agent",
         prompt,
       });
     } catch {
       setRovoError(
-        'Unable to open the HandoveR Knowledge Agent. Please try again.'
+        "Unable to open the HandoveR Knowledge Agent. Please try again.",
       );
     } finally {
       setOpening(false);
@@ -732,58 +594,37 @@ const RovoAssistant = ({ assessment }) => {
   return (
     <Box xcss={HEADER_STYLE}>
       <Stack space="space.200">
-
-        <Heading size="large">
-          AI Knowledge Transfer Assistant
-        </Heading>
+        <Heading size="large">AI Knowledge Transfer Assistant</Heading>
 
         <Inline>
-          <Lozenge appearance="inprogress">
-            Powered by Atlassian Rovo
-          </Lozenge>
+          <Lozenge appearance="inprogress">Powered by Atlassian Rovo</Lozenge>
         </Inline>
 
         <Text>
-          Generate personalised knowledge transfer
-          recommendations for {assessment.employee.name}.
+          Generate personalised knowledge transfer recommendations for{" "}
+          {assessment.employee.name}.
         </Text>
 
         <Box xcss={CARD_STYLE}>
           <Stack space="space.100">
-            <Heading size="small">
-              What the AI assistant provides
-            </Heading>
+            <Heading size="small">What the AI assistant provides</Heading>
 
-            <Text>
-              • Prioritised knowledge gaps
-            </Text>
+            <Text>• Prioritised knowledge gaps</Text>
 
-            <Text>
-              • Personalised interview questions
-            </Text>
+            <Text>• Personalised interview questions</Text>
 
-            <Text>
-              • Recommended handover tasks
-            </Text>
+            <Text>• Recommended handover tasks</Text>
 
-            <Text>
-              • Supporting evidence references
-            </Text>
+            <Text>• Supporting evidence references</Text>
 
-            <Text>
-              • Missing information and uncertainties
-            </Text>
+            <Text>• Missing information and uncertainties</Text>
           </Stack>
         </Box>
 
         {!assessment.assessmentComplete && (
-          <SectionMessage
-            title="Incomplete assessment"
-            appearance="warning"
-          >
+          <SectionMessage title="Incomplete assessment" appearance="warning">
             <Text>
-              Some evidence is incomplete. Review
-              AI recommendations carefully.
+              Some evidence is incomplete. Review AI recommendations carefully.
             </Text>
           </SectionMessage>
         )}
@@ -793,27 +634,20 @@ const RovoAssistant = ({ assessment }) => {
           onClick={openKnowledgeAgent}
           isDisabled={opening}
         >
-          {opening
-            ? 'Opening Rovo...'
-            : 'Open Rovo Knowledge Agent'}
+          {opening ? "Opening Rovo..." : "Open Rovo Knowledge Agent"}
         </Button>
 
         {opening && <Spinner />}
 
         {rovoError && (
-          <SectionMessage
-            title="Rovo unavailable"
-            appearance="error"
-          >
+          <SectionMessage title="Rovo unavailable" appearance="error">
             <Text>{rovoError}</Text>
           </SectionMessage>
         )}
 
         <Text>
-          AI-generated recommendations require
-          human review and approval.
+          AI-generated recommendations require human review and approval.
         </Text>
-
       </Stack>
     </Box>
   );
@@ -823,7 +657,7 @@ const RovoAssistant = ({ assessment }) => {
 // HANDOVER TASK REVIEW
 // ==================================================
 
-const HandoverTaskReview = () => {
+const HandoverTaskReview = ({ selectedCase }) => {
   const [drafts, setDrafts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -840,29 +674,52 @@ const HandoverTaskReview = () => {
   const [creationError, setCreationError] = useState(null);
   const [creationSuccess, setCreationSuccess] = useState(null);
   const creationLock = useRef(false);
-  const validIssueKey = (key) => typeof key === 'string' && /^HDO-[1-9]\d*$/.test(key);
+  const validIssueKey = (key) =>
+    typeof key === "string" && /^HDO-[1-9]\d*$/.test(key);
 
   const confirmCreation = async () => {
-    if (!selectedCreation || loading || reviewing || creationLock.current) return;
+    if (!selectedCreation || loading || reviewing || creationLock.current)
+      return;
     const { caseId, draftId, taskId } = selectedCreation;
     creationLock.current = true;
     setCreating(true);
     setCreationError(null);
     setCreationSuccess(null);
     try {
-      const result = await invoke('createApprovedJiraTask', { caseId, draftId, taskId });
-      if (result?.success !== true || result.status !== 'created' || !validIssueKey(result.issueKey)) {
-        setCreationError(result?.error ?? 'Creation outcome could not be verified.');
+      const result = await invoke("createApprovedJiraTask", {
+        caseId,
+        draftId,
+        taskId,
+      });
+      if (
+        result?.success !== true ||
+        result.status !== "created" ||
+        !validIssueKey(result.issueKey)
+      ) {
+        setCreationError(
+          result?.error ?? "Creation outcome could not be verified.",
+        );
         return;
       }
-      setDrafts(previous => previous.map(draft =>
-        draft.draftId === draftId && draft.caseId === caseId
-          ? { ...draft, tasks: draft.tasks.map(task => task.taskId === taskId
-            ? { ...task, jiraIssueKey: result.issueKey } : task) }
-          : draft));
+      setDrafts((previous) =>
+        previous.map((draft) =>
+          draft.draftId === draftId && draft.caseId === caseId
+            ? {
+                ...draft,
+                tasks: draft.tasks.map((task) =>
+                  task.taskId === taskId
+                    ? { ...task, jiraIssueKey: result.issueKey }
+                    : task,
+                ),
+              }
+            : draft,
+        ),
+      );
       setCreationSuccess(`Jira issue ${result.issueKey} confirmed.`);
     } catch {
-      setCreationError('Creation outcome unknown. Refresh drafts and check Jira before another manual request.');
+      setCreationError(
+        "Creation outcome unknown. Refresh drafts and check Jira before another manual request.",
+      );
     } finally {
       creationLock.current = false;
       setCreating(false);
@@ -872,7 +729,13 @@ const HandoverTaskReview = () => {
 
   // Retrieve saved drafts through the authorised resolver.
   const loadDrafts = async (cursor) => {
-    if (loading || reviewing || selectedReview || creating || selectedCreation) {
+    if (
+      loading ||
+      reviewing ||
+      selectedReview ||
+      creating ||
+      selectedCreation
+    ) {
       return;
     }
 
@@ -888,47 +751,30 @@ const HandoverTaskReview = () => {
     }
 
     try {
-      const result = await invoke(
-        'listHandoverDrafts',
-        {
-          caseId: 'alex-tan-demo-2026',
-          ...(cursor !== undefined ? { cursor } : {}),
-        }
-      );
+      const result = await invoke("listHandoverDrafts", {
+        caseId: selectedCase.caseId,
+        ...(cursor !== undefined ? { cursor } : {}),
+      });
 
-      if (
-        result?.success !== true ||
-        !Array.isArray(result.drafts)
-      ) {
-        setError(
-          result?.error ??
-          'Unable to retrieve handover drafts.'
-        );
+      if (result?.success !== true || !Array.isArray(result.drafts)) {
+        setError(result?.error ?? "Unable to retrieve handover drafts.");
 
         return;
       }
 
       // Append additional pages without duplicate drafts.
       setDrafts((previous) => {
-        const combined = cursor === undefined
-          ? result.drafts
-          : [...previous, ...result.drafts];
+        const combined =
+          cursor === undefined
+            ? result.drafts
+            : [...previous, ...result.drafts];
 
         return Array.from(
-          new Map(
-            combined.map((draft) => [
-              draft.draftId,
-              draft,
-            ])
-          ).values()
+          new Map(combined.map((draft) => [draft.draftId, draft])).values(),
         );
       });
 
-      setNextCursor(
-        result.hasMore
-          ? result.nextCursor
-          : null
-      );
+      setNextCursor(result.hasMore ? result.nextCursor : null);
 
       setLoaded(true);
 
@@ -936,11 +782,8 @@ const HandoverTaskReview = () => {
         setReviewNeedsRefresh(false);
         setReviewError(null);
       }
-
     } catch {
-      setError(
-        'Unable to load handover drafts. Please try again.'
-      );
+      setError("Unable to load handover drafts. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -952,9 +795,10 @@ const HandoverTaskReview = () => {
       loading ||
       reviewing ||
       selectedReview ||
-      creating || selectedCreation ||
+      creating ||
+      selectedCreation ||
       reviewNeedsRefresh ||
-      task.status !== 'pending_approval'
+      task.status !== "pending_approval"
     ) {
       return;
     }
@@ -991,20 +835,15 @@ const HandoverTaskReview = () => {
     setReviewSuccess(null);
 
     try {
-      const result = await invoke(
-        'reviewHandoverTask',
-        {
-          caseId: review.caseId,
-          draftId: review.draftId,
-          taskId: review.taskId,
-          decision: review.decision,
-        }
-      );
+      const result = await invoke("reviewHandoverTask", {
+        caseId: review.caseId,
+        draftId: review.draftId,
+        taskId: review.taskId,
+        decision: review.decision,
+      });
 
       const expectedStatus =
-        review.decision === 'approve'
-          ? 'approved'
-          : 'rejected';
+        review.decision === "approve" ? "approved" : "rejected";
 
       // Validate the backend response before updating UI.
       if (
@@ -1014,10 +853,7 @@ const HandoverTaskReview = () => {
         result.taskId !== review.taskId ||
         result.status !== expectedStatus
       ) {
-        setReviewError(
-          result?.error ??
-          'Unable to verify the review outcome.'
-        );
+        setReviewError(result?.error ?? "Unable to verify the review outcome.");
 
         setReviewNeedsRefresh(true);
         return;
@@ -1029,37 +865,35 @@ const HandoverTaskReview = () => {
         previous.map((draft) =>
           draft.draftId === review.draftId
             ? {
-              ...draft,
-              tasks: draft.tasks.map((task) =>
-                task.taskId === review.taskId
-                  ? {
-                    ...task,
-                    status: result.status,
-                    jiraIssueKey: result.jiraIssueKey,
-                  }
-                  : task
-              ),
-            }
-            : draft
-        )
+                ...draft,
+                tasks: draft.tasks.map((task) =>
+                  task.taskId === review.taskId
+                    ? {
+                        ...task,
+                        status: result.status,
+                        jiraIssueKey: result.jiraIssueKey,
+                      }
+                    : task,
+                ),
+              }
+            : draft,
+        ),
       );
 
       setReviewSuccess(
-        expectedStatus === 'approved'
-          ? 'Handover task approved successfully.'
-          : 'Handover task rejected successfully.'
+        expectedStatus === "approved"
+          ? "Handover task approved successfully."
+          : "Handover task rejected successfully.",
       );
-
     } catch {
       // A failed connection does not prove that
       // the backend decision was not saved.
       setReviewError(
-        'Unable to verify the review outcome. '
-        + 'Refresh the drafts before trying again.'
+        "Unable to verify the review outcome. " +
+          "Refresh the drafts before trying again.",
       );
 
       setReviewNeedsRefresh(true);
-
     } finally {
       setReviewing(false);
       setSelectedReview(null);
@@ -1067,89 +901,85 @@ const HandoverTaskReview = () => {
   };
 
   // Calculate counts from the retrieved drafts.
-  const tasks = drafts.flatMap(
-    (draft) => draft.tasks
-  );
+  const tasks = drafts.flatMap((draft) => draft.tasks);
 
   const pendingCount = tasks.filter(
-    (task) => task.status === 'pending_approval'
+    (task) => task.status === "pending_approval",
   ).length;
 
   const approvedCount = tasks.filter(
-    (task) => task.status === 'approved' && !validIssueKey(task.jiraIssueKey)
+    (task) => task.status === "approved" && !validIssueKey(task.jiraIssueKey),
   ).length;
 
   const rejectedCount = tasks.filter(
-    (task) => task.status === 'rejected'
+    (task) => task.status === "rejected",
   ).length;
 
   const summaryItems = [
-    { label: 'Created', count: tasks.filter(task => validIssueKey(task.jiraIssueKey)).length, appearance: 'success', background: 'color.background.success' },
     {
-      label: 'Pending',
+      label: "Created",
+      count: tasks.filter((task) => validIssueKey(task.jiraIssueKey)).length,
+      appearance: "success",
+      background: "color.background.success",
+    },
+    {
+      label: "Pending",
       count: pendingCount,
-      appearance: 'moved',
-      background: 'color.background.warning',
+      appearance: "moved",
+      background: "color.background.warning",
     },
     {
-      label: 'Approved',
+      label: "Approved",
       count: approvedCount,
-      appearance: 'success',
-      background: 'color.background.success',
+      appearance: "success",
+      background: "color.background.success",
     },
     {
-      label: 'Rejected',
+      label: "Rejected",
       count: rejectedCount,
-      appearance: 'removed',
-      background: 'color.background.danger',
+      appearance: "removed",
+      background: "color.background.danger",
     },
   ];
 
   const statusLabels = {
-    pending_approval: 'Pending approval',
-    approved: 'Approved',
-    rejected: 'Rejected',
-    created: 'Jira issue created',
+    pending_approval: "Pending approval",
+    approved: "Approved",
+    rejected: "Rejected",
+    created: "Jira issue created",
   };
 
   const statusAppearances = {
-    pending_approval: 'moved',
-    approved: 'success',
-    rejected: 'removed',
-    created: 'success',
+    pending_approval: "moved",
+    approved: "success",
+    rejected: "removed",
+    created: "success",
   };
 
   const priorityAppearances = {
-    High: 'removed',
-    Medium: 'moved',
-    Low: 'default',
+    High: "removed",
+    Medium: "moved",
+    Low: "default",
   };
 
   return (
     <Box xcss={CARD_STYLE}>
       <Stack space="space.200">
-
         {/* Review section header */}
         <Box xcss={HEADER_STYLE}>
           <Stack space="space.100">
-            <Heading size="large">
-              Handover Task Review
-            </Heading>
+            <Heading size="large">Handover Task Review</Heading>
 
             <Inline>
-              <Lozenge appearance="inprogress">
-                Human Approval Workflow
-              </Lozenge>
+              <Lozenge appearance="inprogress">Human Approval Workflow</Lozenge>
             </Inline>
 
             <Text>
-              Review AI-generated handover recommendations
-              before creating Jira tasks.
+              Review AI-generated handover recommendations before creating Jira
+              tasks.
             </Text>
 
-            <Text>
-              Alex Tan - Fictional employee demo
-            </Text>
+            <Text>{selectedCase.employee.name} - Fictional employee demo</Text>
           </Stack>
         </Box>
 
@@ -1158,19 +988,38 @@ const HandoverTaskReview = () => {
           appearance="primary"
           onClick={() => loadDrafts()}
           isDisabled={
-            loading || reviewing || Boolean(selectedReview) || creating || Boolean(selectedCreation)
+            loading ||
+            reviewing ||
+            Boolean(selectedReview) ||
+            creating ||
+            Boolean(selectedCreation)
           }
         >
           {loading
-            ? 'Loading handover drafts...'
+            ? "Loading handover drafts..."
             : loaded
-              ? 'Refresh Handover Drafts'
-              : 'Load Handover Drafts'}
+              ? "Refresh Handover Drafts"
+              : "Load Handover Drafts"}
         </Button>
 
         {loading && <Spinner />}
-        {creationSuccess && <SectionMessage title="Jira task confirmed" appearance="success"><Text>{creationSuccess}</Text></SectionMessage>}
-        {creationError && <SectionMessage title="Jira creation requires attention" appearance="error"><Text>{creationError}</Text><Text>No automatic retry. Check Jira and refresh drafts before requesting creation or reconciliation again.</Text></SectionMessage>}
+        {creationSuccess && (
+          <SectionMessage title="Jira task confirmed" appearance="success">
+            <Text>{creationSuccess}</Text>
+          </SectionMessage>
+        )}
+        {creationError && (
+          <SectionMessage
+            title="Jira creation requires attention"
+            appearance="error"
+          >
+            <Text>{creationError}</Text>
+            <Text>
+              No automatic retry. Check Jira and refresh drafts before
+              requesting creation or reconciliation again.
+            </Text>
+          </SectionMessage>
+        )}
 
         {reviewSuccess && (
           <SectionMessage title="Decision saved" appearance="success">
@@ -1183,7 +1032,9 @@ const HandoverTaskReview = () => {
             <Stack space="space.100">
               <Text>{reviewError}</Text>
               {reviewNeedsRefresh && (
-                <Text>Refresh Handover Drafts before submitting another decision.</Text>
+                <Text>
+                  Refresh Handover Drafts before submitting another decision.
+                </Text>
               )}
             </Stack>
           </SectionMessage>
@@ -1203,19 +1054,16 @@ const HandoverTaskReview = () => {
         {!loaded && !loading && !error && (
           <Box xcss={NEUTRAL_STYLE}>
             <Stack space="space.100">
-              <Heading size="small">
-                Ready for human review
-              </Heading>
+              <Heading size="small">Ready for human review</Heading>
 
               <Text>
-                Generate recommendations using the
-                Rovo Knowledge Agent and confirm
-                saving them as pending drafts.
+                Generate recommendations using the Rovo Knowledge Agent and
+                confirm saving them as pending drafts.
               </Text>
 
               <Text>
-                Then load or refresh this section
-                to review the saved recommendations.
+                Then load or refresh this section to review the saved
+                recommendations.
               </Text>
             </Stack>
           </Box>
@@ -1224,44 +1072,29 @@ const HandoverTaskReview = () => {
         {/* Retrieved draft summary */}
         {loaded && (
           <Stack space="space.200">
+            <Heading size="medium">Review Overview</Heading>
 
-            <Heading size="medium">
-              Review Overview
-            </Heading>
+            <Text>Loaded draft batches: {drafts.length}</Text>
 
-            <Text>
-              Loaded draft batches: {drafts.length}
-            </Text>
+            <Text>Loaded handover tasks: {tasks.length}</Text>
 
-            <Text>
-              Loaded handover tasks: {tasks.length}
-            </Text>
-
-            <Inline
-              space="space.100"
-              rowSpace="space.100"
-              shouldWrap
-            >
+            <Inline space="space.100" rowSpace="space.100" shouldWrap>
               {summaryItems.map((item) => (
                 <Box
                   key={item.label}
                   xcss={xcss({
                     backgroundColor: item.background,
-                    borderRadius: 'radius.small',
-                    padding: 'space.200',
-                    minWidth: '90px',
+                    borderRadius: "radius.small",
+                    padding: "space.200",
+                    minWidth: "90px",
                     flexGrow: 1,
                   })}
                 >
                   <Stack space="space.100">
-                    <Heading size="xlarge">
-                      {item.count}
-                    </Heading>
+                    <Heading size="xlarge">{item.count}</Heading>
 
                     <Inline>
-                      <Lozenge
-                        appearance={item.appearance}
-                      >
+                      <Lozenge appearance={item.appearance}>
                         {item.label}
                       </Lozenge>
                     </Inline>
@@ -1272,8 +1105,8 @@ const HandoverTaskReview = () => {
 
             {nextCursor && (
               <Text>
-                Additional drafts are available.
-                Counts represent loaded records only.
+                Additional drafts are available. Counts represent loaded records
+                only.
               </Text>
             )}
 
@@ -1284,57 +1117,36 @@ const HandoverTaskReview = () => {
                 appearance="information"
               >
                 <Text>
-                  Use the Rovo Knowledge Agent to
-                  generate and save recommendations.
+                  Use the Rovo Knowledge Agent to generate and save
+                  recommendations.
                 </Text>
               </SectionMessage>
             )}
 
             {/* Display each saved draft batch */}
             {drafts.map((draft) => (
-              <Stack
-                key={draft.draftId}
-                space="space.200"
-              >
+              <Stack key={draft.draftId} space="space.200">
                 <Box xcss={DIVIDER_STYLE} />
 
-                <Heading size="medium">
-                  Handover Recommendations
-                </Heading>
+                <Heading size="medium">Handover Recommendations</Heading>
 
                 <Text>
-                  Source: {
-                    draft.source === 'rovo'
-                      ? 'Atlassian Rovo'
-                      : 'Unknown'
-                  }
+                  Source:{" "}
+                  {draft.source === "rovo" ? "Atlassian Rovo" : "Unknown"}
                 </Text>
 
-                <Text>
-                  Saved at (UTC): {draft.createdAt}
-                </Text>
+                <Text>Saved at (UTC): {draft.createdAt}</Text>
 
-                <Text>
-                  Draft ID: {draft.draftId}
-                </Text>
+                <Text>Draft ID: {draft.draftId}</Text>
 
                 {/* Individual task cards */}
                 {draft.tasks.map((task) => (
-                  <Box
-                    key={task.taskId}
-                    xcss={CARD_STYLE}
-                  >
+                  <Box key={task.taskId} xcss={CARD_STYLE}>
                     <Stack space="space.200">
-
-                      <Inline
-                        space="space.100"
-                        shouldWrap
-                      >
+                      <Inline space="space.100" shouldWrap>
                         <Lozenge
                           appearance={
-                            priorityAppearances[
-                            task.priority
-                            ] ?? 'default'
+                            priorityAppearances[task.priority] ?? "default"
                           }
                         >
                           {task.priority} priority
@@ -1343,94 +1155,128 @@ const HandoverTaskReview = () => {
                         <Lozenge
                           appearance={
                             statusAppearances[
-                            validIssueKey(task.jiraIssueKey) ? 'created' : task.status
-                            ] ?? 'default'
+                              validIssueKey(task.jiraIssueKey)
+                                ? "created"
+                                : task.status
+                            ] ?? "default"
                           }
                         >
-                          {statusLabels[validIssueKey(task.jiraIssueKey) ? 'created' : task.status]
-                            ?? 'Unknown status'}
+                          {statusLabels[
+                            validIssueKey(task.jiraIssueKey)
+                              ? "created"
+                              : task.status
+                          ] ?? "Unknown status"}
                         </Lozenge>
                       </Inline>
 
-                      <Heading size="medium">
-                        {task.title}
-                      </Heading>
+                      <Heading size="medium">{task.title}</Heading>
 
                       <Box xcss={DIVIDER_STYLE} />
 
-                      <Heading size="small">
-                        Reason
-                      </Heading>
+                      <Heading size="small">Reason</Heading>
 
                       <Text>{task.reason}</Text>
 
-                      <Heading size="small">
-                        Expected Deliverable
-                      </Heading>
+                      <Heading size="small">Expected Deliverable</Heading>
 
-                      <Text>
-                        {task.expectedDeliverable}
-                      </Text>
+                      <Text>{task.expectedDeliverable}</Text>
 
-                      <Heading size="small">
-                        Supporting Evidence
-                      </Heading>
+                      <Heading size="small">Supporting Evidence</Heading>
 
                       <Box xcss={NEUTRAL_STYLE}>
-                        <Text>
-                          {task.supportingEvidence}
-                        </Text>
+                        <Text>{task.supportingEvidence}</Text>
                       </Box>
 
                       <Text>
-                        Jira issue: {validIssueKey(task.jiraIssueKey) ? (
-                          <Link href={`/browse/${task.jiraIssueKey}`} openNewTab>{task.jiraIssueKey}</Link>
-                        ) : 'Not confirmed'}
+                        Jira issue:{" "}
+                        {validIssueKey(task.jiraIssueKey) ? (
+                          <Link
+                            href={`/browse/${task.jiraIssueKey}`}
+                            openNewTab
+                          >
+                            {task.jiraIssueKey}
+                          </Link>
+                        ) : (
+                          "Not confirmed"
+                        )}
                       </Text>
-                      {task.status === 'approved' && !task.jiraIssueKey && (
+                      {task.status === "approved" && !task.jiraIssueKey && (
                         <Stack space="space.100">
-                          <Button appearance="primary"
-                            isDisabled={loading || reviewing || Boolean(selectedReview) || creating || Boolean(selectedCreation) || reviewNeedsRefresh}
+                          <Button
+                            appearance="primary"
+                            isDisabled={
+                              loading ||
+                              reviewing ||
+                              Boolean(selectedReview) ||
+                              creating ||
+                              Boolean(selectedCreation) ||
+                              reviewNeedsRefresh
+                            }
                             onClick={() => {
                               setCreationError(null);
                               setCreationSuccess(null);
-                              setSelectedCreation({ caseId: draft.caseId, draftId: draft.draftId, taskId: task.taskId });
-                            }}>
+                              setSelectedCreation({
+                                caseId: draft.caseId,
+                                draftId: draft.draftId,
+                                taskId: task.taskId,
+                              });
+                            }}
+                          >
                             Create Jira Task / Check Existing
                           </Button>
-                          {selectedCreation?.draftId === draft.draftId && selectedCreation?.taskId === task.taskId && (
-                            <SectionMessage title="Confirm Jira task creation" appearance="warning">
-                              <Stack space="space.100">
-                                <Text>This may create a real Jira Task in HDO using the approved recommendation. Existing creation attempts are checked by the backend.</Text>
-                                <Inline space="space.100" shouldWrap>
-                                  <Button appearance="primary" onClick={confirmCreation} isDisabled={creating}>{creating ? 'Checking Jira...' : 'Confirm creation'}</Button>
-                                  <Button appearance="subtle" onClick={() => setSelectedCreation(null)} isDisabled={creating}>Cancel</Button>
-                                </Inline>
-                                {creating && <Spinner />}
-                              </Stack>
-                            </SectionMessage>
-                          )}
+                          {selectedCreation?.draftId === draft.draftId &&
+                            selectedCreation?.taskId === task.taskId && (
+                              <SectionMessage
+                                title="Confirm Jira task creation"
+                                appearance="warning"
+                              >
+                                <Stack space="space.100">
+                                  <Text>
+                                    This may create a real Jira Task in HDO
+                                    using the approved recommendation. Existing
+                                    creation attempts are checked by the
+                                    backend.
+                                  </Text>
+                                  <Inline space="space.100" shouldWrap>
+                                    <Button
+                                      appearance="primary"
+                                      onClick={confirmCreation}
+                                      isDisabled={creating}
+                                    >
+                                      {creating
+                                        ? "Checking Jira..."
+                                        : "Confirm creation"}
+                                    </Button>
+                                    <Button
+                                      appearance="subtle"
+                                      onClick={() => setSelectedCreation(null)}
+                                      isDisabled={creating}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </Inline>
+                                  {creating && <Spinner />}
+                                </Stack>
+                              </SectionMessage>
+                            )}
                         </Stack>
                       )}
 
                       {/* Human approval controls */}
-                      {task.status === 'pending_approval' && (
+                      {task.status === "pending_approval" && (
                         <Stack space="space.100">
-
-                          <Inline
-                            space="space.100"
-                            shouldWrap
-                          >
+                          <Inline space="space.100" shouldWrap>
                             <Button
                               appearance="primary"
                               onClick={() =>
-                                selectReview(draft, task, 'approve')
+                                selectReview(draft, task, "approve")
                               }
                               isDisabled={
                                 loading ||
                                 reviewing ||
                                 Boolean(selectedReview) ||
-                                creating || Boolean(selectedCreation) ||
+                                creating ||
+                                Boolean(selectedCreation) ||
                                 reviewNeedsRefresh
                               }
                             >
@@ -1440,13 +1286,14 @@ const HandoverTaskReview = () => {
                             <Button
                               appearance="default"
                               onClick={() =>
-                                selectReview(draft, task, 'reject')
+                                selectReview(draft, task, "reject")
                               }
                               isDisabled={
                                 loading ||
                                 reviewing ||
                                 Boolean(selectedReview) ||
-                                creating || Boolean(selectedCreation) ||
+                                creating ||
+                                Boolean(selectedCreation) ||
                                 reviewNeedsRefresh
                               }
                             >
@@ -1459,52 +1306,45 @@ const HandoverTaskReview = () => {
                             selectedReview?.taskId === task.taskId && (
                               <SectionMessage
                                 title={
-                                  selectedReview.decision === 'approve'
-                                    ? 'Confirm approval'
-                                    : 'Confirm rejection'
+                                  selectedReview.decision === "approve"
+                                    ? "Confirm approval"
+                                    : "Confirm rejection"
                                 }
                                 appearance={
-                                  selectedReview.decision === 'approve'
-                                    ? 'information'
-                                    : 'warning'
+                                  selectedReview.decision === "approve"
+                                    ? "information"
+                                    : "warning"
                                 }
                               >
                                 <Stack space="space.100">
+                                  <Text>{selectedReview.title}</Text>
+
                                   <Text>
-                                    {selectedReview.title}
+                                    {selectedReview.decision === "approve"
+                                      ? "Approve this handover recommendation?"
+                                      : "Reject this handover recommendation?"}
                                   </Text>
 
                                   <Text>
-                                    {selectedReview.decision === 'approve'
-                                      ? 'Approve this handover recommendation?'
-                                      : 'Reject this handover recommendation?'}
+                                    Your decision will be recorded. This action
+                                    cannot be reversed through the dashboard.
                                   </Text>
 
                                   <Text>
-                                    Your decision will be recorded.
-                                    This action cannot be reversed
-                                    through the dashboard.
+                                    No Jira issue will be created at this stage.
                                   </Text>
 
-                                  <Text>
-                                    No Jira issue will be created
-                                    at this stage.
-                                  </Text>
-
-                                  <Inline
-                                    space="space.100"
-                                    shouldWrap
-                                  >
+                                  <Inline space="space.100" shouldWrap>
                                     <Button
                                       appearance="primary"
                                       onClick={confirmReview}
                                       isDisabled={reviewing}
                                     >
                                       {reviewing
-                                        ? 'Saving decision...'
-                                        : selectedReview.decision === 'approve'
-                                          ? 'Confirm approval'
-                                          : 'Confirm rejection'}
+                                        ? "Saving decision..."
+                                        : selectedReview.decision === "approve"
+                                          ? "Confirm approval"
+                                          : "Confirm rejection"}
                                     </Button>
 
                                     <Button
@@ -1520,10 +1360,8 @@ const HandoverTaskReview = () => {
                                 </Stack>
                               </SectionMessage>
                             )}
-
                         </Stack>
                       )}
-
                     </Stack>
                   </Box>
                 ))}
@@ -1534,15 +1372,18 @@ const HandoverTaskReview = () => {
             {nextCursor && (
               <Button
                 appearance="default"
-                onClick={() =>
-                  loadDrafts(nextCursor)
+                onClick={() => loadDrafts(nextCursor)}
+                isDisabled={
+                  loading ||
+                  reviewing ||
+                  Boolean(selectedReview) ||
+                  creating ||
+                  Boolean(selectedCreation)
                 }
-                isDisabled={loading || reviewing || Boolean(selectedReview) || creating || Boolean(selectedCreation)}
               >
                 Load More Drafts
               </Button>
             )}
-
           </Stack>
         )}
 
@@ -1552,17 +1393,15 @@ const HandoverTaskReview = () => {
           appearance="information"
         >
           <Text>
-            Review the recommendation and supporting evidence before
-            approving or rejecting a handover task. Decisions require
-            explicit human confirmation and are recorded by the backend.
+            Review the recommendation and supporting evidence before approving
+            or rejecting a handover task. Decisions require explicit human
+            confirmation and are recorded by the backend.
           </Text>
 
           <Text>
-            No Jira issues are created by loading
-            or reviewing handover drafts.
+            No Jira issues are created by loading or reviewing handover drafts.
           </Text>
         </SectionMessage>
-
       </Stack>
     </Box>
   );
@@ -1573,19 +1412,81 @@ const HandoverTaskReview = () => {
 // ==================================================
 
 const App = () => {
-  const [assessment, setAssessment] =
-    useState(null);
+  // Authorised offboarding case selection.
+  const [selectedCase, setSelectedCase] = useState(null);
+  const [caseLoading, setCaseLoading] = useState(false);
+  const [caseError, setCaseError] = useState(null);
+  const [casesLoaded, setCasesLoaded] = useState(false);
 
-  const [loading, setLoading] =
-    useState(false);
+  const [assessment, setAssessment] = useState(null);
 
-  const [error, setError] =
-    useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const [error, setError] = useState(null);
+
+  // Retrieve the supported case from the authorised backend.
+  const loadOffboardingCases = async () => {
+    if (caseLoading || loading) {
+      return;
+    }
+
+    setCaseLoading(true);
+    setCaseError(null);
+    setSelectedCase(null);
+    setCasesLoaded(false);
+    setAssessment(null);
+    setError(null);
+
+    try {
+      const result = await invoke("getAvailableOffboardingCases");
+
+      if (result?.status !== "success" || !Array.isArray(result.cases)) {
+        setCaseError(
+          result?.errors?.some((item) => item.code === "UNAUTHORIZED")
+            ? "You are not authorised to access offboarding cases."
+            : "Unable to retrieve offboarding cases.",
+        );
+        return;
+      }
+
+      if (result.cases.length === 0) {
+        setCasesLoaded(true);
+        return;
+      }
+
+      // The current backend supports one fictional demo case.
+      const record = result.cases[0];
+
+      if (
+        result.cases.length !== 1 ||
+        typeof record?.caseId !== "string" ||
+        !record.caseId.trim() ||
+        record.employee?.isDemoMapping !== true ||
+        !["name", "role", "department", "lastWorkingDay"].every(
+          (field) =>
+            typeof record.employee[field] === "string" &&
+            record.employee[field].trim().length > 0,
+        )
+      ) {
+        setCaseError(
+          "The available offboarding case is unsupported or incomplete.",
+        );
+        return;
+      }
+
+      setSelectedCase(record);
+      setCasesLoaded(true);
+    } catch {
+      setCaseError("Unable to load the offboarding case.");
+    } finally {
+      setCaseLoading(false);
+    }
+  };
 
   // Retrieve the assessment through the authorised
   // Forge backend resolver.
   const loadAssessment = async () => {
-    if (loading) {
+    if (loading || caseLoading || !selectedCase) {
       return;
     }
 
@@ -1594,18 +1495,12 @@ const App = () => {
     setAssessment(null);
 
     try {
-      const result = await invoke(
-        'getKnowledgeRiskAssessment',
-        {
-          employeeName: 'Alex Tan',
-        }
-      );
+      const result = await invoke("getKnowledgeRiskAssessment", {
+        employeeName: selectedCase.employee.name,
+      });
 
       if (result?.success !== true) {
-        setError(
-          result?.error ??
-          'Unable to retrieve the assessment.'
-        );
+        setError(result?.error ?? "Unable to retrieve the assessment.");
 
         return;
       }
@@ -1613,9 +1508,7 @@ const App = () => {
       setAssessment(result);
     } catch {
       // Do not expose sensitive internal errors.
-      setError(
-        'Unable to load the knowledge risk assessment.'
-      );
+      setError("Unable to load the knowledge risk assessment.");
     } finally {
       setLoading(false);
     }
@@ -1623,58 +1516,112 @@ const App = () => {
 
   return (
     <Stack space="space.300">
-
       {/* HandoveR branding */}
       <DashboardHeader />
 
       {/* Dashboard introduction */}
       <Stack space="space.100">
-        <Heading size="large">
-          Knowledge Risk Dashboard
-        </Heading>
+        <Heading size="large">Knowledge Risk Dashboard</Heading>
 
         <Text>
-          Identify knowledge gaps before an employee
-          leaves the organisation.
+          Identify knowledge gaps before an employee leaves the organisation.
         </Text>
 
         <Inline>
-          <Lozenge appearance="default">
-            Fictional employee demo
-          </Lozenge>
+          <Lozenge appearance="default">Fictional employee demo</Lozenge>
         </Inline>
       </Stack>
+      {/* Authorised offboarding case */}
+      <Box xcss={CARD_STYLE}>
+        <Stack space="space.200">
+          <Heading size="medium">Offboarding Case</Heading>
+
+          <Text>
+            Load an authorised employee case before running the knowledge risk
+            assessment.
+          </Text>
+
+          {!selectedCase && (
+            <Button
+              appearance="primary"
+              onClick={loadOffboardingCases}
+              isDisabled={caseLoading || loading}
+            >
+              {caseLoading
+                ? "Loading offboarding case..."
+                : "Load Offboarding Case"}
+            </Button>
+          )}
+
+          {caseLoading && <Spinner />}
+
+          {caseError && (
+            <SectionMessage
+              title="Offboarding case unavailable"
+              appearance="error"
+            >
+              <Text>{caseError}</Text>
+            </SectionMessage>
+          )}
+
+          {casesLoaded && !selectedCase && !caseError && (
+            <SectionMessage
+              title="No active offboarding cases"
+              appearance="information"
+            >
+              <Text>No authorised active cases are currently available.</Text>
+            </SectionMessage>
+          )}
+
+          {selectedCase && (
+            <Stack space="space.100">
+              <Inline space="space.100" shouldWrap>
+                <Lozenge appearance="success">Active case</Lozenge>
+
+                <Lozenge appearance="default">Fictional employee demo</Lozenge>
+              </Inline>
+
+              <Heading size="large">{selectedCase.employee.name}</Heading>
+
+              <Text>Role: {selectedCase.employee.role}</Text>
+
+              <Text>Department: {selectedCase.employee.department}</Text>
+
+              <Text>
+                Last working day: {selectedCase.employee.lastWorkingDay}
+              </Text>
+            </Stack>
+          )}
+        </Stack>
+      </Box>
 
       {/* Assessment action */}
       <Button
         appearance="primary"
         onClick={loadAssessment}
-        isDisabled={loading}
+        isDisabled={loading || caseLoading || !selectedCase}
       >
         {loading
-          ? 'Analysing knowledge risk...'
+          ? "Analysing knowledge risk..."
           : assessment
-            ? 'Refresh Risk Assessment'
-            : 'Run Knowledge Risk Assessment'}
+            ? "Refresh Risk Assessment"
+            : "Run Knowledge Risk Assessment"}
       </Button>
 
       {/* Initial empty state */}
       {!assessment && !loading && !error && (
         <Box xcss={NEUTRAL_STYLE}>
           <Stack space="space.100">
-            <Heading size="medium">
-              Ready to analyse
-            </Heading>
+            <Heading size="medium">Ready to analyse</Heading>
 
             <Text>
-              Run an assessment to retrieve employee
-              information, Jira work and Confluence
-              documentation.
+              Run an assessment to retrieve employee information, Jira work and
+              Confluence documentation.
             </Text>
 
             <Text>
-              HandoveR will identify knowledge transfer
-              risks using the available evidence.
+              HandoveR will identify knowledge transfer risks using the
+              available evidence.
             </Text>
           </Stack>
         </Box>
@@ -1684,31 +1631,20 @@ const App = () => {
       {loading && (
         <Box xcss={CARD_STYLE}>
           <Stack space="space.100">
-            <Inline
-              space="space.100"
-              alignBlock="center"
-            >
+            <Inline space="space.100" alignBlock="center">
               <Spinner />
 
-              <Heading size="small">
-                Analysing knowledge risk
-              </Heading>
+              <Heading size="small">Analysing knowledge risk</Heading>
             </Inline>
 
-            <Text>
-              Retrieving employee, Jira and
-              Confluence evidence...
-            </Text>
+            <Text>Retrieving employee, Jira and Confluence evidence...</Text>
           </Stack>
         </Box>
       )}
 
       {/* Error state */}
       {error && (
-        <SectionMessage
-          title="Assessment unavailable"
-          appearance="error"
-        >
+        <SectionMessage title="Assessment unavailable" appearance="error">
           <Text>{error}</Text>
         </SectionMessage>
       )}
@@ -1716,46 +1652,33 @@ const App = () => {
       {/* Assessment results */}
       {assessment && (
         <Stack space="space.300">
-
-          <EmployeeCard
-            assessment={assessment}
-          />
+          <EmployeeCard assessment={assessment} />
 
           {/* Preserve incomplete evidence warning */}
           {!assessment.assessmentComplete && (
-            <SectionMessage
-              title="Incomplete evidence"
-              appearance="warning"
-            >
+            <SectionMessage title="Incomplete evidence" appearance="warning">
               <Text>
-                Some evidence is missing or incomplete.
-                Review the results before making
-                knowledge transfer decisions.
+                Some evidence is missing or incomplete. Review the results
+                before making knowledge transfer decisions.
               </Text>
             </SectionMessage>
           )}
 
-          <RiskSummary
-            summary={assessment.summary}
-          />
+          <RiskSummary summary={assessment.summary} />
 
-          <EvidenceCompleteness
-            assessment={assessment}
-          />
-          <RovoAssistant
-            assessment={assessment}
-          />
+          <EvidenceCompleteness assessment={assessment} />
+          <RovoAssistant assessment={assessment} />
 
-          <HandoverTaskReview />
+          <HandoverTaskReview
+            key={selectedCase.caseId}
+            selectedCase={selectedCase}
+          />
           {/* Knowledge area results */}
           <Stack space="space.100">
-            <Heading size="large">
-              Knowledge Areas
-            </Heading>
+            <Heading size="large">Knowledge Areas</Heading>
 
             <Text>
-              Review each knowledge area and its
-              supporting risk factors.
+              Review each knowledge area and its supporting risk factors.
             </Text>
           </Stack>
 
@@ -1765,8 +1688,8 @@ const App = () => {
               appearance="warning"
             >
               <Text>
-                No assessable knowledge areas were
-                found in the retrieved evidence.
+                No assessable knowledge areas were found in the retrieved
+                evidence.
               </Text>
             </SectionMessage>
           )}
@@ -1784,36 +1707,25 @@ const App = () => {
             appearance="information"
           >
             <Text>
-              Risk scores support knowledge transfer
-              decisions. Handover tasks require human
-              approval before creation.
+              Risk scores support knowledge transfer decisions. Handover tasks
+              require human approval before creation.
             </Text>
           </SectionMessage>
 
           {/* Assessment methodology */}
           <Box xcss={NEUTRAL_STYLE}>
             <Stack space="space.100">
-              <Text>
-                Powered by the HandoveR Risk Engine
-              </Text>
+              <Text>Powered by the HandoveR Risk Engine</Text>
 
               <Text>
-                Scoring version: {
-                  assessment.scoringVersion
-                  ?? 'Unknown'
-                }
+                Scoring version: {assessment.scoringVersion ?? "Unknown"}
               </Text>
 
-              <Text>
-                Evidence-based assessment.
-                Human-led decisions.
-              </Text>
+              <Text>Evidence-based assessment. Human-led decisions.</Text>
             </Stack>
           </Box>
-
         </Stack>
       )}
-
     </Stack>
   );
 };
@@ -1825,5 +1737,5 @@ const App = () => {
 ForgeReconciler.render(
   <React.StrictMode>
     <App />
-  </React.StrictMode>
+  </React.StrictMode>,
 );
