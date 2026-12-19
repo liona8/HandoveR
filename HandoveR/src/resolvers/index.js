@@ -12,6 +12,15 @@ import {
 import {
   handoverDraftService,
 } from '../services/handover-draft-service.js';
+import {
+  handoverApprovalService,
+} from '../services/handover-approval-service.js';
+import {
+  jiraTaskCreationService,
+} from '../services/jira-task-creation-service.js';
+
+import { DEFAULT_DEMO_CASE } from '../config.js';
+
 
 import {
   authorizeRovoRequester,
@@ -102,5 +111,94 @@ resolver.define(
     });
   }
 );
+
+
+/**
+ * Record an explicit human approval or rejection.
+ *
+ * Requester identity must come from trusted Forge context.
+ * Task content and approval metadata are controlled
+ * by the backend, not the frontend.
+ *
+ * This resolver records a decision only.
+ * It does not create Jira issues.
+ */
+resolver.define(
+  'reviewHandoverTask',
+  async ({ payload, context }) => {
+    logger.info('RESOLVER_INVOKED', {
+      action: 'reviewHandoverTask',
+    });
+
+    return handoverApprovalService.reviewTask(
+      {
+        caseId: payload?.caseId,
+        draftId: payload?.draftId,
+        taskId: payload?.taskId,
+        decision: payload?.decision,
+      },
+      context
+    );
+  }
+);
+
+
+/**
+ * Create a Jira issue from an explicitly approved
+ * handover task.
+ *
+ * Task content is retrieved from backend storage.
+ * Frontend approval status and requester identity
+ * are never trusted.
+ */
+resolver.define(
+  'createApprovedJiraTask',
+  async ({ payload, context }) => {
+    logger.info('RESOLVER_INVOKED', {
+      action: 'createApprovedJiraTask',
+    });
+
+    const authorization =
+      authorizeRovoRequester(context);
+
+    if (!authorization.authorized) {
+      return rovoUnauthorizedResponse();
+    }
+
+    // Restrict creation to the supported demo case.
+    if (payload?.caseId !== DEFAULT_DEMO_CASE.caseId) {
+      return {
+        success: false,
+        code: 'INVALID_CASE',
+        error: 'Invalid offboarding case.',
+      };
+    }
+
+    const caseRecord =
+      await offboardingCaseService.getDemoCase();
+
+    if (
+      caseRecord?.caseId !== payload.caseId ||
+      caseRecord.status !== 'active' ||
+      caseRecord.isDemoMapping !== true
+    ) {
+      return {
+        success: false,
+        code: 'CASE_UNAVAILABLE',
+        error: 'The offboarding case is unavailable.',
+      };
+    }
+
+    return jiraTaskCreationService.createApprovedTask(
+      {
+        caseId: payload?.caseId,
+        draftId: payload?.draftId,
+        taskId: payload?.taskId,
+      },
+      context
+    );
+  }
+);
+
 // Export all registered resolver functions.
 export const handler = resolver.getDefinitions();
