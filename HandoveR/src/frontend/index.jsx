@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 
 import ForgeReconciler, {
   Text,
@@ -147,18 +147,16 @@ const formatDeparture = (days) => {
   if (days < 0) {
     const overdueDays = Math.abs(days);
 
-    return `${overdueDays} ${
-      overdueDays === 1 ? 'day' : 'days'
-    } overdue`;
+    return `${overdueDays} ${overdueDays === 1 ? 'day' : 'days'
+      } overdue`;
   }
 
   if (days === 0) {
     return 'Departure today';
   }
 
-  return `${days} ${
-    days === 1 ? 'day' : 'days'
-  } until departure`;
+  return `${days} ${days === 1 ? 'day' : 'days'
+    } until departure`;
 };
 
 // Display evidence values using readable labels.
@@ -444,7 +442,7 @@ const RiskFactorBreakdown = ({ factors }) => {
               <Lozenge
                 appearance={
                   factor.score === null ||
-                  factor.score === undefined
+                    factor.score === undefined
                     ? 'default'
                     : factor.score > 0
                       ? 'moved'
@@ -452,7 +450,7 @@ const RiskFactorBreakdown = ({ factors }) => {
                 }
               >
                 {factor.score === null ||
-                factor.score === undefined
+                  factor.score === undefined
                   ? 'Unknown'
                   : `${factor.score}/${factor.maximum}`}
               </Lozenge>
@@ -512,60 +510,60 @@ const KnowledgeAreaCard = ({ area }) => {
 
         <Box xcss={DIVIDER_STYLE} />
 
-<Stack space="space.100">
-  <Heading size="small">
-    Evidence References
-  </Heading>
+        <Stack space="space.100">
+          <Heading size="small">
+            Evidence References
+          </Heading>
 
-  <Text>Related Jira issues</Text>
+          <Text>Related Jira issues</Text>
 
-  {relatedIssues.length > 0 ? (
-    <Inline
-      space="space.200"
-      shouldWrap
-    >
-      {relatedIssues.map((issueKey) => (
-        <Text key={issueKey}>
-          {/^[A-Z][A-Z0-9]*-[1-9]\d*$/.test(issueKey) ? (
-            <Link
-              href={`/browse/${issueKey}`}
-              openNewTab
+          {relatedIssues.length > 0 ? (
+            <Inline
+              space="space.200"
+              shouldWrap
             >
-              {issueKey}
-            </Link>
+              {relatedIssues.map((issueKey) => (
+                <Text key={issueKey}>
+                  {/^[A-Z][A-Z0-9]*-[1-9]\d*$/.test(issueKey) ? (
+                    <Link
+                      href={`/browse/${issueKey}`}
+                      openNewTab
+                    >
+                      {issueKey}
+                    </Link>
+                  ) : (
+                    'Invalid issue reference'
+                  )}
+                </Text>
+              ))}
+            </Inline>
           ) : (
-            'Invalid issue reference'
+            <Text>None identified</Text>
           )}
-        </Text>
-      ))}
-    </Inline>
-  ) : (
-    <Text>None identified</Text>
-  )}
 
-  <Text>Supporting Confluence document</Text>
+          <Text>Supporting Confluence document</Text>
 
-  <Text>
-    {/^\d+$/.test(
-      String(area.evidence.confluencePageId)
-    ) ? (
-      <Link
-        href={`/wiki/pages/viewpage.action?pageId=${area.evidence.confluencePageId}`}
-        openNewTab
-      >
-        {area.knowledgeArea}
-      </Link>
-    ) : (
-      'Document link unavailable'
-    )}
-  </Text>
+          <Text>
+            {/^\d+$/.test(
+              String(area.evidence.confluencePageId)
+            ) ? (
+              <Link
+                href={`/wiki/pages/viewpage.action?pageId=${area.evidence.confluencePageId}`}
+                openNewTab
+              >
+                {area.knowledgeArea}
+              </Link>
+            ) : (
+              'Document link unavailable'
+            )}
+          </Text>
 
-  <Text>
-    Business impact: {
-      area.businessImpact ?? 'Unknown'
-    }
-  </Text>
-</Stack>
+          <Text>
+            Business impact: {
+              area.businessImpact ?? 'Unknown'
+            }
+          </Text>
+        </Stack>
 
         <Button
           appearance="subtle"
@@ -831,10 +829,50 @@ const HandoverTaskReview = () => {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);
+  const [selectedReview, setSelectedReview] = useState(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState(null);
+  const [reviewSuccess, setReviewSuccess] = useState(null);
+  const [reviewNeedsRefresh, setReviewNeedsRefresh] = useState(false);
+
+  const [selectedCreation, setSelectedCreation] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [creationError, setCreationError] = useState(null);
+  const [creationSuccess, setCreationSuccess] = useState(null);
+  const creationLock = useRef(false);
+  const validIssueKey = (key) => typeof key === 'string' && /^HDO-[1-9]\d*$/.test(key);
+
+  const confirmCreation = async () => {
+    if (!selectedCreation || loading || reviewing || creationLock.current) return;
+    const { caseId, draftId, taskId } = selectedCreation;
+    creationLock.current = true;
+    setCreating(true);
+    setCreationError(null);
+    setCreationSuccess(null);
+    try {
+      const result = await invoke('createApprovedJiraTask', { caseId, draftId, taskId });
+      if (result?.success !== true || result.status !== 'created' || !validIssueKey(result.issueKey)) {
+        setCreationError(result?.error ?? 'Creation outcome could not be verified.');
+        return;
+      }
+      setDrafts(previous => previous.map(draft =>
+        draft.draftId === draftId && draft.caseId === caseId
+          ? { ...draft, tasks: draft.tasks.map(task => task.taskId === taskId
+            ? { ...task, jiraIssueKey: result.issueKey } : task) }
+          : draft));
+      setCreationSuccess(`Jira issue ${result.issueKey} confirmed.`);
+    } catch {
+      setCreationError('Creation outcome unknown. Refresh drafts and check Jira before another manual request.');
+    } finally {
+      creationLock.current = false;
+      setCreating(false);
+      setSelectedCreation(null);
+    }
+  };
 
   // Retrieve saved drafts through the authorised resolver.
   const loadDrafts = async (cursor) => {
-    if (loading) {
+    if (loading || reviewing || selectedReview || creating || selectedCreation) {
       return;
     }
 
@@ -843,6 +881,7 @@ const HandoverTaskReview = () => {
 
     // A refresh starts a new retrieval.
     if (cursor === undefined) {
+      setReviewSuccess(null);
       setDrafts([]);
       setLoaded(false);
       setNextCursor(null);
@@ -893,12 +932,137 @@ const HandoverTaskReview = () => {
 
       setLoaded(true);
 
+      if (cursor === undefined) {
+        setReviewNeedsRefresh(false);
+        setReviewError(null);
+      }
+
     } catch {
       setError(
         'Unable to load handover drafts. Please try again.'
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Prepare an explicit human decision.
+  const selectReview = (draft, task, decision) => {
+    if (
+      loading ||
+      reviewing ||
+      selectedReview ||
+      creating || selectedCreation ||
+      reviewNeedsRefresh ||
+      task.status !== 'pending_approval'
+    ) {
+      return;
+    }
+
+    setReviewError(null);
+    setReviewSuccess(null);
+
+    setSelectedReview({
+      caseId: draft.caseId,
+      draftId: draft.draftId,
+      taskId: task.taskId,
+      title: task.title,
+      decision,
+    });
+  };
+
+  // Cancel without changing stored data.
+  const cancelReview = () => {
+    if (!reviewing) {
+      setSelectedReview(null);
+    }
+  };
+
+  // Submit the confirmed decision to the backend.
+  const confirmReview = async () => {
+    if (!selectedReview || reviewing || loading) {
+      return;
+    }
+
+    const review = selectedReview;
+
+    setReviewing(true);
+    setReviewError(null);
+    setReviewSuccess(null);
+
+    try {
+      const result = await invoke(
+        'reviewHandoverTask',
+        {
+          caseId: review.caseId,
+          draftId: review.draftId,
+          taskId: review.taskId,
+          decision: review.decision,
+        }
+      );
+
+      const expectedStatus =
+        review.decision === 'approve'
+          ? 'approved'
+          : 'rejected';
+
+      // Validate the backend response before updating UI.
+      if (
+        result?.success !== true ||
+        result.caseId !== review.caseId ||
+        result.draftId !== review.draftId ||
+        result.taskId !== review.taskId ||
+        result.status !== expectedStatus
+      ) {
+        setReviewError(
+          result?.error ??
+          'Unable to verify the review outcome.'
+        );
+
+        setReviewNeedsRefresh(true);
+        return;
+      }
+
+      // Update only the confirmed task using the
+      // authoritative response from the backend.
+      setDrafts((previous) =>
+        previous.map((draft) =>
+          draft.draftId === review.draftId
+            ? {
+              ...draft,
+              tasks: draft.tasks.map((task) =>
+                task.taskId === review.taskId
+                  ? {
+                    ...task,
+                    status: result.status,
+                    jiraIssueKey: result.jiraIssueKey,
+                  }
+                  : task
+              ),
+            }
+            : draft
+        )
+      );
+
+      setReviewSuccess(
+        expectedStatus === 'approved'
+          ? 'Handover task approved successfully.'
+          : 'Handover task rejected successfully.'
+      );
+
+    } catch {
+      // A failed connection does not prove that
+      // the backend decision was not saved.
+      setReviewError(
+        'Unable to verify the review outcome. '
+        + 'Refresh the drafts before trying again.'
+      );
+
+      setReviewNeedsRefresh(true);
+
+    } finally {
+      setReviewing(false);
+      setSelectedReview(null);
     }
   };
 
@@ -912,7 +1076,7 @@ const HandoverTaskReview = () => {
   ).length;
 
   const approvedCount = tasks.filter(
-    (task) => task.status === 'approved'
+    (task) => task.status === 'approved' && !validIssueKey(task.jiraIssueKey)
   ).length;
 
   const rejectedCount = tasks.filter(
@@ -920,6 +1084,7 @@ const HandoverTaskReview = () => {
   ).length;
 
   const summaryItems = [
+    { label: 'Created', count: tasks.filter(task => validIssueKey(task.jiraIssueKey)).length, appearance: 'success', background: 'color.background.success' },
     {
       label: 'Pending',
       count: pendingCount,
@@ -992,7 +1157,9 @@ const HandoverTaskReview = () => {
         <Button
           appearance="primary"
           onClick={() => loadDrafts()}
-          isDisabled={loading}
+          isDisabled={
+            loading || reviewing || Boolean(selectedReview) || creating || Boolean(selectedCreation)
+          }
         >
           {loading
             ? 'Loading handover drafts...'
@@ -1002,6 +1169,25 @@ const HandoverTaskReview = () => {
         </Button>
 
         {loading && <Spinner />}
+        {creationSuccess && <SectionMessage title="Jira task confirmed" appearance="success"><Text>{creationSuccess}</Text></SectionMessage>}
+        {creationError && <SectionMessage title="Jira creation requires attention" appearance="error"><Text>{creationError}</Text><Text>No automatic retry. Check Jira and refresh drafts before requesting creation or reconciliation again.</Text></SectionMessage>}
+
+        {reviewSuccess && (
+          <SectionMessage title="Decision saved" appearance="success">
+            <Text>{reviewSuccess}</Text>
+          </SectionMessage>
+        )}
+
+        {reviewError && (
+          <SectionMessage title="Review requires attention" appearance="error">
+            <Stack space="space.100">
+              <Text>{reviewError}</Text>
+              {reviewNeedsRefresh && (
+                <Text>Refresh Handover Drafts before submitting another decision.</Text>
+              )}
+            </Stack>
+          </SectionMessage>
+        )}
 
         {/* Safe retrieval error */}
         {error && (
@@ -1147,7 +1333,7 @@ const HandoverTaskReview = () => {
                         <Lozenge
                           appearance={
                             priorityAppearances[
-                              task.priority
+                            task.priority
                             ] ?? 'default'
                           }
                         >
@@ -1157,11 +1343,11 @@ const HandoverTaskReview = () => {
                         <Lozenge
                           appearance={
                             statusAppearances[
-                              task.status
+                            validIssueKey(task.jiraIssueKey) ? 'created' : task.status
                             ] ?? 'default'
                           }
                         >
-                          {statusLabels[task.status]
+                          {statusLabels[validIssueKey(task.jiraIssueKey) ? 'created' : task.status]
                             ?? 'Unknown status'}
                         </Lozenge>
                       </Inline>
@@ -1197,33 +1383,145 @@ const HandoverTaskReview = () => {
                       </Box>
 
                       <Text>
-                        Jira issue: {
-                          task.jiraIssueKey
-                            ?? 'Not created'
-                        }
+                        Jira issue: {validIssueKey(task.jiraIssueKey) ? (
+                          <Link href={`/browse/${task.jiraIssueKey}`} openNewTab>{task.jiraIssueKey}</Link>
+                        ) : 'Not confirmed'}
                       </Text>
-
-                      {/* Approval controls are not active yet */}
-                      {task.status ===
-                        'pending_approval' && (
-                        <Inline
-                          space="space.100"
-                          shouldWrap
-                        >
-                          <Button
-                            appearance="primary"
-                            isDisabled
-                          >
-                            Approve
+                      {task.status === 'approved' && !task.jiraIssueKey && (
+                        <Stack space="space.100">
+                          <Button appearance="primary"
+                            isDisabled={loading || reviewing || Boolean(selectedReview) || creating || Boolean(selectedCreation) || reviewNeedsRefresh}
+                            onClick={() => {
+                              setCreationError(null);
+                              setCreationSuccess(null);
+                              setSelectedCreation({ caseId: draft.caseId, draftId: draft.draftId, taskId: task.taskId });
+                            }}>
+                            Create Jira Task / Check Existing
                           </Button>
+                          {selectedCreation?.draftId === draft.draftId && selectedCreation?.taskId === task.taskId && (
+                            <SectionMessage title="Confirm Jira task creation" appearance="warning">
+                              <Stack space="space.100">
+                                <Text>This may create a real Jira Task in HDO using the approved recommendation. Existing creation attempts are checked by the backend.</Text>
+                                <Inline space="space.100" shouldWrap>
+                                  <Button appearance="primary" onClick={confirmCreation} isDisabled={creating}>{creating ? 'Checking Jira...' : 'Confirm creation'}</Button>
+                                  <Button appearance="subtle" onClick={() => setSelectedCreation(null)} isDisabled={creating}>Cancel</Button>
+                                </Inline>
+                                {creating && <Spinner />}
+                              </Stack>
+                            </SectionMessage>
+                          )}
+                        </Stack>
+                      )}
 
-                          <Button
-                            appearance="default"
-                            isDisabled
+                      {/* Human approval controls */}
+                      {task.status === 'pending_approval' && (
+                        <Stack space="space.100">
+
+                          <Inline
+                            space="space.100"
+                            shouldWrap
                           >
-                            Reject
-                          </Button>
-                        </Inline>
+                            <Button
+                              appearance="primary"
+                              onClick={() =>
+                                selectReview(draft, task, 'approve')
+                              }
+                              isDisabled={
+                                loading ||
+                                reviewing ||
+                                Boolean(selectedReview) ||
+                                creating || Boolean(selectedCreation) ||
+                                reviewNeedsRefresh
+                              }
+                            >
+                              Approve
+                            </Button>
+
+                            <Button
+                              appearance="default"
+                              onClick={() =>
+                                selectReview(draft, task, 'reject')
+                              }
+                              isDisabled={
+                                loading ||
+                                reviewing ||
+                                Boolean(selectedReview) ||
+                                creating || Boolean(selectedCreation) ||
+                                reviewNeedsRefresh
+                              }
+                            >
+                              Reject
+                            </Button>
+                          </Inline>
+
+                          {/* Explicit human confirmation */}
+                          {selectedReview?.draftId === draft.draftId &&
+                            selectedReview?.taskId === task.taskId && (
+                              <SectionMessage
+                                title={
+                                  selectedReview.decision === 'approve'
+                                    ? 'Confirm approval'
+                                    : 'Confirm rejection'
+                                }
+                                appearance={
+                                  selectedReview.decision === 'approve'
+                                    ? 'information'
+                                    : 'warning'
+                                }
+                              >
+                                <Stack space="space.100">
+                                  <Text>
+                                    {selectedReview.title}
+                                  </Text>
+
+                                  <Text>
+                                    {selectedReview.decision === 'approve'
+                                      ? 'Approve this handover recommendation?'
+                                      : 'Reject this handover recommendation?'}
+                                  </Text>
+
+                                  <Text>
+                                    Your decision will be recorded.
+                                    This action cannot be reversed
+                                    through the dashboard.
+                                  </Text>
+
+                                  <Text>
+                                    No Jira issue will be created
+                                    at this stage.
+                                  </Text>
+
+                                  <Inline
+                                    space="space.100"
+                                    shouldWrap
+                                  >
+                                    <Button
+                                      appearance="primary"
+                                      onClick={confirmReview}
+                                      isDisabled={reviewing}
+                                    >
+                                      {reviewing
+                                        ? 'Saving decision...'
+                                        : selectedReview.decision === 'approve'
+                                          ? 'Confirm approval'
+                                          : 'Confirm rejection'}
+                                    </Button>
+
+                                    <Button
+                                      appearance="subtle"
+                                      onClick={cancelReview}
+                                      isDisabled={reviewing}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </Inline>
+
+                                  {reviewing && <Spinner />}
+                                </Stack>
+                              </SectionMessage>
+                            )}
+
+                        </Stack>
                       )}
 
                     </Stack>
@@ -1239,7 +1537,7 @@ const HandoverTaskReview = () => {
                 onClick={() =>
                   loadDrafts(nextCursor)
                 }
-                isDisabled={loading}
+                isDisabled={loading || reviewing || Boolean(selectedReview) || creating || Boolean(selectedCreation)}
               >
                 Load More Drafts
               </Button>
@@ -1254,10 +1552,9 @@ const HandoverTaskReview = () => {
           appearance="information"
         >
           <Text>
-            This review section is currently read-only.
-            Approval and rejection controls will be
-            enabled after secure approval operations
-            are implemented.
+            Review the recommendation and supporting evidence before
+            approving or rejecting a handover task. Decisions require
+            explicit human confirmation and are recorded by the backend.
           </Text>
 
           <Text>
@@ -1449,7 +1746,7 @@ const App = () => {
             assessment={assessment}
           />
 
-<HandoverTaskReview />
+          <HandoverTaskReview />
           {/* Knowledge area results */}
           <Stack space="space.100">
             <Heading size="large">
