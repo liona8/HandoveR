@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from "react";
 
 import ForgeReconciler, {
   Text,
@@ -681,7 +681,8 @@ const HandoverTaskReview = ({ selectedCase }) => {
   const draftCreatingRef = useRef(false);
   const draftMutationVersionRef = useRef(0);
   const draftLoadFinishedRef = useRef(Promise.resolve());
-  const validIssueKey = (key) => typeof key === 'string' && /^HDO-[1-9]\d*$/.test(key);
+  const validIssueKey = (key) =>
+    typeof key === "string" && /^HDO-[1-9]\d*$/.test(key);
 
   const confirmCreation = async () => {
     if (!selectedCreation || loading || reviewing || creationLock.current)
@@ -748,13 +749,13 @@ const HandoverTaskReview = ({ selectedCase }) => {
     } = {},
   ) => {
     if (
-      draftLoadingRef.current
-      || (draftReviewingRef.current && !allowDuringReview)
-      || (draftCreatingRef.current && !allowDuringCreation)
-      || (reviewing && !allowDuringReview)
-      || (selectedReview && !allowDuringReview && !allowDuringCreation)
-      || (creating && !allowDuringCreation)
-      || (selectedCreation && !allowDuringCreation)
+      draftLoadingRef.current ||
+      (draftReviewingRef.current && !allowDuringReview) ||
+      (draftCreatingRef.current && !allowDuringCreation) ||
+      (reviewing && !allowDuringReview) ||
+      (selectedReview && !allowDuringReview && !allowDuringCreation) ||
+      (creating && !allowDuringCreation) ||
+      (selectedCreation && !allowDuringCreation)
     ) {
       return;
     }
@@ -778,17 +779,15 @@ const HandoverTaskReview = ({ selectedCase }) => {
       });
 
       if (
-        !draftMountedRef.current
-        || requestId !== draftRequestIdRef.current
-        || mutationVersion !== draftMutationVersionRef.current
-      ) return;
+        !draftMountedRef.current ||
+        requestId !== draftRequestIdRef.current ||
+        mutationVersion !== draftMutationVersionRef.current
+      )
+        return;
 
-      if (
-        result?.success !== true ||
-        !Array.isArray(result.drafts)
-      ) {
+      if (result?.success !== true || !Array.isArray(result.drafts)) {
         if (!background) {
-          setError(result?.error ?? 'Unable to retrieve handover drafts.');
+          setError(result?.error ?? "Unable to retrieve handover drafts.");
         }
 
         return;
@@ -815,8 +814,12 @@ const HandoverTaskReview = ({ selectedCase }) => {
         setReviewError(null);
       }
     } catch {
-      if (!background && draftMountedRef.current && requestId === draftRequestIdRef.current) {
-        setError('Unable to load handover drafts. Please try again.');
+      if (
+        !background &&
+        draftMountedRef.current &&
+        requestId === draftRequestIdRef.current
+      ) {
+        setError("Unable to load handover drafts. Please try again.");
       }
     } finally {
       if (requestId === draftRequestIdRef.current) {
@@ -829,25 +832,17 @@ const HandoverTaskReview = ({ selectedCase }) => {
 
   useEffect(() => {
     draftMountedRef.current = true;
-    const initialLoadId = setTimeout(() => void loadDrafts(), 0);
 
-    const refreshDrafts = () => {
-      if (document.visibilityState === 'visible') {
-        void loadDrafts(undefined, { background: true });
-      }
-    };
-    const pollId = setInterval(refreshDrafts, 15000);
-    window.addEventListener('focus', refreshDrafts);
-    document.addEventListener('visibilitychange', refreshDrafts);
+    // Automatically retrieve saved handover drafts.
+    const initialLoadId = setTimeout(() => {
+      void loadDrafts();
+    }, 0);
 
     return () => {
       draftMountedRef.current = false;
       draftRequestIdRef.current += 1;
       draftLoadingRef.current = false;
       clearTimeout(initialLoadId);
-      clearInterval(pollId);
-      window.removeEventListener('focus', refreshDrafts);
-      document.removeEventListener('visibilitychange', refreshDrafts);
     };
   }, []);
 
@@ -953,7 +948,6 @@ const HandoverTaskReview = ({ selectedCase }) => {
       // Re-read the shared record so this view reflects the persisted decision.
       await draftLoadFinishedRef.current;
       await loadDrafts(undefined, { allowDuringReview: true });
-
     } catch {
       // A failed connection does not prove that
       // the backend decision was not saved.
@@ -1240,14 +1234,10 @@ const HandoverTaskReview = ({ selectedCase }) => {
                       </Inline>
 
                       {task.reviewedAt && (
-                        <Text>
-                          Decision recorded (UTC): {task.reviewedAt}
-                        </Text>
+                        <Text>Decision recorded (UTC): {task.reviewedAt}</Text>
                       )}
 
-                      <Heading size="medium">
-                        {task.title}
-                      </Heading>
+                      <Heading size="medium">{task.title}</Heading>
 
                       <Box xcss={DIVIDER_STYLE} />
 
@@ -1501,13 +1491,20 @@ const App = () => {
   const [loading, setLoading] = useState(false);
 
   const [error, setError] = useState(null);
-
+  const caseRequestLock = useRef(false);
+  const assessmentRequestLock = useRef(false);
   // Retrieve the supported case from the authorised backend.
   const loadOffboardingCases = async () => {
-    if (caseLoading || loading) {
+    if (
+      caseLoading ||
+      loading ||
+      caseRequestLock.current ||
+      assessmentRequestLock.current
+    ) {
       return;
     }
 
+    caseRequestLock.current = true;
     setCaseLoading(true);
     setCaseError(null);
     setSelectedCase(null);
@@ -1554,46 +1551,62 @@ const App = () => {
 
       setSelectedCase(record);
       setCasesLoaded(true);
+
+      // Load the shared assessment for the authorised case.
+      await loadAssessment(false, record);
     } catch {
       setCaseError("Unable to load the offboarding case.");
     } finally {
+      caseRequestLock.current = false;
       setCaseLoading(false);
     }
   };
 
   // Retrieve the assessment through the authorised
   // Forge backend resolver.
-  const loadAssessment = async (refresh = false) => {
-    if (loading) {
+
+  // Retrieve the assessment for the authorised employee case.
+  const loadAssessment = async (
+    refresh = false,
+    employeeCase = selectedCase,
+  ) => {
+    if (
+      loading ||
+      assessmentRequestLock.current ||
+      !employeeCase?.caseId ||
+      !employeeCase?.employee?.name
+    ) {
       return;
     }
 
+    assessmentRequestLock.current = true;
     setLoading(true);
     setError(null);
+
     try {
-      const result = await invoke(
-        'getKnowledgeRiskAssessment',
-        {
-          employeeName: 'Alex Tan',
-          refresh,
-        }
-      );
+      const result = await invoke("getKnowledgeRiskAssessment", {
+        employeeName: employeeCase.employee.name,
+        refresh,
+      });
 
       if (result?.success !== true) {
-        if (result?.code === 'ASSESSMENT_ACCESS_DENIED') {
+        // Fail closed when access to the assessment is denied.
+        if (
+          result?.code === "ASSESSMENT_ACCESS_DENIED" ||
+          result?.code === "UNAUTHORIZED"
+        ) {
           setAssessment(null);
         } else if (refresh && assessment) {
           setAssessment({
             ...assessment,
-            refreshWarning: result?.error ?? 'Refresh failed. The saved assessment remains available.',
+            refreshWarning:
+              result?.error ??
+              "Refresh failed. The saved assessment remains available.",
           });
           return;
         }
-        setError(
-          result?.error ??
-          'Unable to retrieve the assessment.'
-        );
 
+        setError(result?.error ?? "Unable to retrieve the assessment.");
         return;
       }
 
@@ -1602,20 +1615,21 @@ const App = () => {
       if (refresh && assessment) {
         setAssessment({
           ...assessment,
-          refreshWarning: 'Refresh failed. The saved assessment remains available.',
+          refreshWarning:
+            "Refresh failed. The saved assessment remains available.",
         });
         return;
       }
-      setError(
-        'Unable to load the knowledge risk assessment.'
-      );
+
+      setError("Unable to load the knowledge risk assessment.");
     } finally {
+      assessmentRequestLock.current = false;
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadAssessment(false);
+    void loadOffboardingCases();
   }, []);
 
   return (
@@ -1703,11 +1717,9 @@ const App = () => {
       <Button
         appearance="primary"
         onClick={() => loadAssessment(true)}
-        isDisabled={loading}
+        isDisabled={loading || caseLoading || !selectedCase}
       >
-        {loading
-          ? 'Analysing knowledge risk...'
-          : 'Refresh Risk Assessment'}
+        {loading ? "Analysing knowledge risk..." : "Refresh Risk Assessment"}
       </Button>
 
       {assessment?.generatedAt && (
@@ -1762,7 +1774,7 @@ const App = () => {
       )}
 
       {/* Assessment results */}
-      {assessment && (
+      {assessment && selectedCase && (
         <Stack space="space.300">
           <EmployeeCard assessment={assessment} />
 
@@ -1849,5 +1861,5 @@ const App = () => {
 ForgeReconciler.render(
   <React.StrictMode>
     <App />
-  </React.StrictMode>
+  </React.StrictMode>,
 );
