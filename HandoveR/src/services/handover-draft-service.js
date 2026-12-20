@@ -1,5 +1,5 @@
 import { kvs, WhereConditions } from '@forge/kvs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
     DEFAULT_DEMO_CASE,
     isValidAccountId,
@@ -30,6 +30,45 @@ const validText = (value, maximumLength) =>
     typeof value === 'string'
     && value.trim().length > 0
     && value.length <= maximumLength;
+
+const canonicalText = (value) => value
+    .normalize('NFKC')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+
+const getBatchFingerprint = (tasks) => {
+    const canonicalTasks = tasks
+        .map((task) => ({
+            title: canonicalText(task.title),
+            priority: canonicalText(task.priority),
+            reason: canonicalText(task.reason),
+            expectedDeliverable:
+                canonicalText(task.expectedDeliverable),
+            supportingEvidence:
+                canonicalText(task.supportingEvidence),
+        }))
+        .sort((first, second) => first.title < second.title ? -1 : first.title > second.title ? 1 : 0);
+
+    return createHash('sha256')
+        .update(JSON.stringify(canonicalTasks))
+        .digest('hex');
+};
+
+const getSaveResponse = (draft, alreadySaved) => ({
+    success: true,
+    draftId: draft.draftId,
+    caseId: draft.caseId,
+    status: draft.status,
+    taskCount: draft.tasks.length,
+    tasks: draft.tasks.map((task) => {
+        const safeTask = { ...task };
+        delete safeTask.reviewedBy;
+        return safeTask;
+    }),
+    alreadySaved,
+    requiresHumanApproval: true,
+});
 
 // Return consistent and safe error responses.
 const failure = (code, error) => ({
@@ -176,7 +215,8 @@ export const createHandoverDraftService = ({
                 );
             }
 
-            const draftId = generateId();
+            const batchFingerprint = getBatchFingerprint(validation.tasks);
+            const draftId = `batch-${batchFingerprint}`;
             const createdAt = now();
 
             const draft = {
@@ -186,6 +226,7 @@ export const createHandoverDraftService = ({
                 status: 'pending_approval',
                 createdAt,
                 createdBy: requesterAccountId,
+                batchFingerprint,
                 requiresHumanApproval: true,
 
                 tasks: validation.tasks.map((task) => ({
@@ -197,24 +238,26 @@ export const createHandoverDraftService = ({
             };
 
             // Prevent accidental replacement of an existing draft.
-            await store.set(
-                `handover-draft:${caseId}:${draftId}`,
-                draft,
-                {
+            const draftKey = `handover-draft:${caseId}:${draftId}`;
+            try {
+                await store.set(draftKey, draft, {
                     keyPolicy: 'FAIL_IF_EXISTS',
+                });
+                return getSaveResponse(draft, false);
+            } catch {
+                // A matching deterministic key means another request saved
+                // this batch first. Never replace its task or review history.
+                const existing = await store.get(draftKey);
+                if (
+                    existing?.caseId === caseId
+                    && existing.draftId === draftId
+                    && existing.batchFingerprint === batchFingerprint
+                    && Array.isArray(existing.tasks)
+                ) {
+                    return getSaveResponse(existing, true);
                 }
-            );
-
-            // Do not expose internal account identifiers.
-            return {
-                success: true,
-                draftId,
-                caseId,
-                status: 'pending_approval',
-                taskCount: draft.tasks.length,
-                tasks: draft.tasks,
-                requiresHumanApproval: true,
-            };
+                throw new Error('DRAFT_STORAGE_FAILED');
+            }
 
         } catch {
             return failure(
@@ -337,6 +380,8 @@ export const createHandoverDraftService = ({
                             supportingEvidence:
                                 task.supportingEvidence,
                             status: task.status,
+                            reviewedAt: task.reviewedAt ?? null,
+                            reviewDecision: task.reviewDecision ?? null,
                             jiraIssueKey:
                                 task.jiraIssueKey
                                 || creation?.jiraIssueKey

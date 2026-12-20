@@ -73,6 +73,7 @@ resolver.define(
     return getKnowledgeRiskAssessment(
       {
         employeeName: payload?.employeeName,
+        refresh: payload?.refresh,
       },
       {
         accountId: context?.accountId,

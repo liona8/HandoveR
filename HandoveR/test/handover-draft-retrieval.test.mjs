@@ -163,6 +163,25 @@ test('preserves task supporting evidence', async () => {
     );
 });
 
+test('returns shared review time and decision without exposing reviewer identity', async () => {
+    const reviewedEntry = structuredClone(validEntry);
+    reviewedEntry.value.tasks[0] = {
+        ...reviewedEntry.value.tasks[0],
+        status: 'approved',
+        reviewedBy: 'private-reviewer-123',
+        reviewedAt: '2026-12-20T12:00:00.000Z',
+        reviewDecision: 'approve',
+    };
+    const { service } = makeService({ entries: [reviewedEntry] });
+    const result = await service.listDrafts(validRequest);
+    const task = result.drafts[0].tasks[0];
+
+    assert.equal(task.status, 'approved');
+    assert.equal(task.reviewedAt, '2026-12-20T12:00:00.000Z');
+    assert.equal(task.reviewDecision, 'approve');
+    assert.equal(JSON.stringify(result).includes('private-reviewer-123'), false);
+});
+
 test('does not expose internal requester account IDs', async () => {
     const { service } = makeService();
 

@@ -81,9 +81,10 @@ export function createSaveHandoverDraftsAction({
 
             return {
                 ...result,
-                message:
-                    'Handover recommendations saved as pending drafts. '
-                    + 'No Jira issues have been created.',
+                message: result.alreadySaved
+                    ? 'This handover recommendation batch was already saved. Its existing review status was preserved.'
+                    : 'Handover recommendations saved as pending drafts. '
+                        + 'No Jira issues have been created.',
                 requiresHumanApproval: true,
             };
 

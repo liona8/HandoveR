@@ -28,6 +28,10 @@ function makeService({
     let idCounter = 0;
 
     const store = {
+        async get(key) {
+            return records.get(key);
+        },
+
         async set(key, value, options) {
             if (storageFailure) {
                 throw new Error('Simulated storage failure');
@@ -246,6 +250,75 @@ test('generates unique draft and task identifiers', async () => {
     ];
 
     assert.equal(new Set(ids).size, 3);
+});
+
+test('canonical equivalent batches share one deterministic draft record', async () => {
+    const { service, records } = makeService();
+    const first = await service.saveDrafts({
+        ...validRequest,
+        tasks: [validTask, { ...validTask, title: 'Confirm backup owner' }],
+    });
+    const equivalent = await service.saveDrafts({
+        ...validRequest,
+        requesterAccountId: 'another-requester-456',
+        tasks: [
+            { ...validTask, title: 'Confirm   Backup Owner' },
+            { ...validTask, title: ' document  payment recovery procedures ' },
+        ],
+    });
+
+    assert.equal(first.success, true);
+    assert.equal(equivalent.success, true);
+    assert.equal(equivalent.alreadySaved, true);
+    assert.equal(equivalent.draftId, first.draftId);
+    assert.equal(records.size, 1);
+    assert.equal(records.values().next().value.createdBy, validRequest.requesterAccountId);
+});
+
+test('duplicate saves preserve reviewed statuses and review history', async () => {
+    const { service, records } = makeService();
+    const first = await service.saveDrafts({
+        ...validRequest,
+        tasks: [validTask, { ...validTask, title: 'Confirm backup owner' }],
+    });
+    const key = `handover-draft:${validRequest.caseId}:${first.draftId}`;
+    const stored = records.get(key);
+    stored.tasks[0] = {
+        ...stored.tasks[0],
+        status: 'approved',
+        reviewedBy: 'reviewer-private-123',
+        reviewedAt: '2026-12-20T12:00:00.000Z',
+        reviewDecision: 'approve',
+    };
+    stored.tasks[1] = {
+        ...stored.tasks[1],
+        status: 'rejected',
+        reviewedBy: 'reviewer-private-456',
+        reviewedAt: '2026-12-20T12:05:00.000Z',
+        reviewDecision: 'reject',
+    };
+
+    const duplicate = await service.saveDrafts({
+        ...validRequest,
+        tasks: [validTask, { ...validTask, title: 'Confirm backup owner' }],
+    });
+    assert.equal(duplicate.alreadySaved, true);
+    assert.deepEqual(duplicate.tasks.map((task) => task.status), ['approved', 'rejected']);
+    assert.equal(Object.hasOwn(duplicate.tasks[0], 'reviewedBy'), false);
+    assert.equal(records.get(key).tasks[0].reviewedBy, 'reviewer-private-123');
+    assert.equal(records.get(key).tasks[0].reviewedAt, '2026-12-20T12:00:00.000Z');
+    assert.equal(records.get(key).tasks[1].reviewDecision, 'reject');
+});
+
+test('concurrent equivalent saves create one shared draft batch', async () => {
+    const { service, records } = makeService();
+    const results = await Promise.all([
+        service.saveDrafts(validRequest),
+        service.saveDrafts({ ...validRequest, requesterAccountId: 'other-user-456' }),
+    ]);
+    assert.equal(records.size, 1);
+    assert.equal(results[0].draftId, results[1].draftId);
+    assert.equal(results.filter((result) => result.alreadySaved).length, 1);
 });
 
 test('rejects invalid employee cases', async () => {

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from 'react';
 
 import ForgeReconciler, {
   Text,
@@ -674,14 +674,22 @@ const HandoverTaskReview = ({ selectedCase }) => {
   const [creationError, setCreationError] = useState(null);
   const [creationSuccess, setCreationSuccess] = useState(null);
   const creationLock = useRef(false);
-  const validIssueKey = (key) =>
-    typeof key === "string" && /^HDO-[1-9]\d*$/.test(key);
+  const draftLoadingRef = useRef(false);
+  const draftRequestIdRef = useRef(0);
+  const draftMountedRef = useRef(false);
+  const draftReviewingRef = useRef(false);
+  const draftCreatingRef = useRef(false);
+  const draftMutationVersionRef = useRef(0);
+  const draftLoadFinishedRef = useRef(Promise.resolve());
+  const validIssueKey = (key) => typeof key === 'string' && /^HDO-[1-9]\d*$/.test(key);
 
   const confirmCreation = async () => {
     if (!selectedCreation || loading || reviewing || creationLock.current)
       return;
     const { caseId, draftId, taskId } = selectedCreation;
     creationLock.current = true;
+    draftCreatingRef.current = true;
+    draftMutationVersionRef.current += 1;
     setCreating(true);
     setCreationError(null);
     setCreationSuccess(null);
@@ -716,11 +724,14 @@ const HandoverTaskReview = ({ selectedCase }) => {
         ),
       );
       setCreationSuccess(`Jira issue ${result.issueKey} confirmed.`);
+      await draftLoadFinishedRef.current;
+      await loadDrafts(undefined, { allowDuringCreation: true });
     } catch {
       setCreationError(
         "Creation outcome unknown. Refresh drafts and check Jira before another manual request.",
       );
     } finally {
+      draftCreatingRef.current = false;
       creationLock.current = false;
       setCreating(false);
       setSelectedCreation(null);
@@ -728,27 +739,37 @@ const HandoverTaskReview = ({ selectedCase }) => {
   };
 
   // Retrieve saved drafts through the authorised resolver.
-  const loadDrafts = async (cursor) => {
+  const loadDrafts = async (
+    cursor,
+    {
+      background = false,
+      allowDuringReview = false,
+      allowDuringCreation = false,
+    } = {},
+  ) => {
     if (
-      loading ||
-      reviewing ||
-      selectedReview ||
-      creating ||
-      selectedCreation
+      draftLoadingRef.current
+      || (draftReviewingRef.current && !allowDuringReview)
+      || (draftCreatingRef.current && !allowDuringCreation)
+      || (reviewing && !allowDuringReview)
+      || (selectedReview && !allowDuringReview && !allowDuringCreation)
+      || (creating && !allowDuringCreation)
+      || (selectedCreation && !allowDuringCreation)
     ) {
       return;
     }
 
+    draftLoadingRef.current = true;
+    const requestId = ++draftRequestIdRef.current;
+    const mutationVersion = draftMutationVersionRef.current;
+    let finishRequest;
+    draftLoadFinishedRef.current = new Promise((resolve) => {
+      finishRequest = resolve;
+    });
     setLoading(true);
-    setError(null);
+    if (!background) setError(null);
 
-    // A refresh starts a new retrieval.
-    if (cursor === undefined) {
-      setReviewSuccess(null);
-      setDrafts([]);
-      setLoaded(false);
-      setNextCursor(null);
-    }
+    if (!background && cursor === undefined) setReviewSuccess(null);
 
     try {
       const result = await invoke("listHandoverDrafts", {
@@ -756,8 +777,19 @@ const HandoverTaskReview = ({ selectedCase }) => {
         ...(cursor !== undefined ? { cursor } : {}),
       });
 
-      if (result?.success !== true || !Array.isArray(result.drafts)) {
-        setError(result?.error ?? "Unable to retrieve handover drafts.");
+      if (
+        !draftMountedRef.current
+        || requestId !== draftRequestIdRef.current
+        || mutationVersion !== draftMutationVersionRef.current
+      ) return;
+
+      if (
+        result?.success !== true ||
+        !Array.isArray(result.drafts)
+      ) {
+        if (!background) {
+          setError(result?.error ?? 'Unable to retrieve handover drafts.');
+        }
 
         return;
       }
@@ -778,16 +810,46 @@ const HandoverTaskReview = ({ selectedCase }) => {
 
       setLoaded(true);
 
-      if (cursor === undefined) {
+      if (cursor === undefined && !background) {
         setReviewNeedsRefresh(false);
         setReviewError(null);
       }
     } catch {
-      setError("Unable to load handover drafts. Please try again.");
+      if (!background && draftMountedRef.current && requestId === draftRequestIdRef.current) {
+        setError('Unable to load handover drafts. Please try again.');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === draftRequestIdRef.current) {
+        draftLoadingRef.current = false;
+        if (draftMountedRef.current) setLoading(false);
+      }
+      finishRequest();
     }
   };
+
+  useEffect(() => {
+    draftMountedRef.current = true;
+    const initialLoadId = setTimeout(() => void loadDrafts(), 0);
+
+    const refreshDrafts = () => {
+      if (document.visibilityState === 'visible') {
+        void loadDrafts(undefined, { background: true });
+      }
+    };
+    const pollId = setInterval(refreshDrafts, 15000);
+    window.addEventListener('focus', refreshDrafts);
+    document.addEventListener('visibilitychange', refreshDrafts);
+
+    return () => {
+      draftMountedRef.current = false;
+      draftRequestIdRef.current += 1;
+      draftLoadingRef.current = false;
+      clearTimeout(initialLoadId);
+      clearInterval(pollId);
+      window.removeEventListener('focus', refreshDrafts);
+      document.removeEventListener('visibilitychange', refreshDrafts);
+    };
+  }, []);
 
   // Prepare an explicit human decision.
   const selectReview = (draft, task, decision) => {
@@ -830,6 +892,8 @@ const HandoverTaskReview = ({ selectedCase }) => {
 
     const review = selectedReview;
 
+    draftReviewingRef.current = true;
+    draftMutationVersionRef.current += 1;
     setReviewing(true);
     setReviewError(null);
     setReviewSuccess(null);
@@ -885,6 +949,11 @@ const HandoverTaskReview = ({ selectedCase }) => {
           ? "Handover task approved successfully."
           : "Handover task rejected successfully.",
       );
+
+      // Re-read the shared record so this view reflects the persisted decision.
+      await draftLoadFinishedRef.current;
+      await loadDrafts(undefined, { allowDuringReview: true });
+
     } catch {
       // A failed connection does not prove that
       // the backend decision was not saved.
@@ -895,6 +964,7 @@ const HandoverTaskReview = ({ selectedCase }) => {
 
       setReviewNeedsRefresh(true);
     } finally {
+      draftReviewingRef.current = false;
       setReviewing(false);
       setSelectedReview(null);
     }
@@ -1169,7 +1239,15 @@ const HandoverTaskReview = ({ selectedCase }) => {
                         </Lozenge>
                       </Inline>
 
-                      <Heading size="medium">{task.title}</Heading>
+                      {task.reviewedAt && (
+                        <Text>
+                          Decision recorded (UTC): {task.reviewedAt}
+                        </Text>
+                      )}
+
+                      <Heading size="medium">
+                        {task.title}
+                      </Heading>
 
                       <Box xcss={DIVIDER_STYLE} />
 
@@ -1485,34 +1563,60 @@ const App = () => {
 
   // Retrieve the assessment through the authorised
   // Forge backend resolver.
-  const loadAssessment = async () => {
-    if (loading || caseLoading || !selectedCase) {
+  const loadAssessment = async (refresh = false) => {
+    if (loading) {
       return;
     }
 
     setLoading(true);
     setError(null);
-    setAssessment(null);
-
     try {
-      const result = await invoke("getKnowledgeRiskAssessment", {
-        employeeName: selectedCase.employee.name,
-      });
+      const result = await invoke(
+        'getKnowledgeRiskAssessment',
+        {
+          employeeName: 'Alex Tan',
+          refresh,
+        }
+      );
 
       if (result?.success !== true) {
-        setError(result?.error ?? "Unable to retrieve the assessment.");
+        if (result?.code === 'ASSESSMENT_ACCESS_DENIED') {
+          setAssessment(null);
+        } else if (refresh && assessment) {
+          setAssessment({
+            ...assessment,
+            refreshWarning: result?.error ?? 'Refresh failed. The saved assessment remains available.',
+          });
+          return;
+        }
+        setError(
+          result?.error ??
+          'Unable to retrieve the assessment.'
+        );
 
         return;
       }
 
       setAssessment(result);
     } catch {
-      // Do not expose sensitive internal errors.
-      setError("Unable to load the knowledge risk assessment.");
+      if (refresh && assessment) {
+        setAssessment({
+          ...assessment,
+          refreshWarning: 'Refresh failed. The saved assessment remains available.',
+        });
+        return;
+      }
+      setError(
+        'Unable to load the knowledge risk assessment.'
+      );
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadAssessment(false);
+  }, []);
 
   return (
     <Stack space="space.300">
@@ -1598,15 +1702,23 @@ const App = () => {
       {/* Assessment action */}
       <Button
         appearance="primary"
-        onClick={loadAssessment}
-        isDisabled={loading || caseLoading || !selectedCase}
+        onClick={() => loadAssessment(true)}
+        isDisabled={loading}
       >
         {loading
-          ? "Analysing knowledge risk..."
-          : assessment
-            ? "Refresh Risk Assessment"
-            : "Run Knowledge Risk Assessment"}
+          ? 'Analysing knowledge risk...'
+          : 'Refresh Risk Assessment'}
       </Button>
+
+      {assessment?.generatedAt && (
+        <Text>Last updated (UTC): {assessment.generatedAt}</Text>
+      )}
+
+      {assessment?.refreshWarning && (
+        <SectionMessage title="Refresh not completed" appearance="warning">
+          <Text>{assessment.refreshWarning}</Text>
+        </SectionMessage>
+      )}
 
       {/* Initial empty state */}
       {!assessment && !loading && !error && (
@@ -1737,5 +1849,5 @@ const App = () => {
 ForgeReconciler.render(
   <React.StrictMode>
     <App />
-  </React.StrictMode>,
+  </React.StrictMode>
 );

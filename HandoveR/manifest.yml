@@ -748,3 +748,15 @@ app:
             type: string
           completedAt:
             type: string
+      - name: knowledge-assessment-snapshots
+        attributes:
+          caseId:
+            type: string
+          version:
+            type: string
+          revision:
+            type: string
+          generatedAt:
+            type: string
+          snapshot:
+            type: string
