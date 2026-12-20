@@ -98,13 +98,16 @@ const CARD_STYLE = xcss({
   borderColor: "color.border",
   borderWidth: "border.width",
   borderStyle: "solid",
-  borderRadius: "radius.small",
-  padding: "space.200",
+  borderRadius: "radius.medium",
+  padding: "space.300",
 });
 
 const HEADER_STYLE = xcss({
-  backgroundColor: "color.background.accent.teal.subtlest",
-  borderRadius: "radius.small",
+  backgroundColor: "color.background.accent.blue.subtlest",
+  borderColor: "color.border.accent.blue",
+  borderWidth: "border.width",
+  borderStyle: "solid",
+  borderRadius: "radius.medium",
   padding: "space.300",
 });
 
@@ -176,16 +179,22 @@ const formatEvidence = (value) => {
 
 const DashboardHeader = () => (
   <Box xcss={HEADER_STYLE}>
-    <Stack space="space.100">
+    <Stack space="space.150">
+      <Text size="small">
+        KNOWLEDGE TRANSFER WORKSPACE
+      </Text>
+
       <Heading size="xlarge">HandoveR</Heading>
 
-      <Text>People leave. Knowledge stays.</Text>
+      <Text weight="medium">
+        People leave. Knowledge stays.
+      </Text>
 
-      <Inline>
-        <Lozenge appearance="inprogress">
-          Knowledge Transfer Intelligence
-        </Lozenge>
-      </Inline>
+      <Box xcss={DIVIDER_STYLE} />
+
+      <Text>
+        Identify risks. Preserve knowledge. Enable continuity.
+      </Text>
     </Stack>
   </Box>
 );
@@ -196,7 +205,6 @@ const DashboardHeader = () => (
 
 const EmployeeCard = ({ assessment }) => {
   const days = assessment.daysUntilDeparture;
-
   const isUrgent = Number.isInteger(days) && days <= 7;
 
   return (
@@ -208,10 +216,12 @@ const EmployeeCard = ({ assessment }) => {
           alignBlock="center"
           shouldWrap
         >
-          <Text>EMPLOYEE OFFBOARDING</Text>
+          <Heading size="medium">Assessment Status</Heading>
 
           <Lozenge
-            appearance={assessment.assessmentComplete ? "success" : "moved"}
+            appearance={
+              assessment.assessmentComplete ? "success" : "moved"
+            }
           >
             {assessment.assessmentComplete
               ? "Complete assessment"
@@ -219,17 +229,13 @@ const EmployeeCard = ({ assessment }) => {
           </Lozenge>
         </Inline>
 
-        <Stack space="space.050">
-          <Heading size="large">{assessment.employee.name}</Heading>
-
-          <Text>{assessment.employee.role}</Text>
-
-          <Text>{assessment.employee.department}</Text>
-        </Stack>
-
         <Box xcss={isUrgent ? DEPARTURE_STYLE : NEUTRAL_STYLE}>
           <Stack space="space.100">
-            <Heading size="medium">{formatDeparture(days)}</Heading>
+            <Text size="small">DEPARTURE COUNTDOWN</Text>
+
+            <Heading size="large">
+              {formatDeparture(days)}
+            </Heading>
 
             <Text>
               Last working day:{" "}
@@ -238,11 +244,9 @@ const EmployeeCard = ({ assessment }) => {
           </Stack>
         </Box>
 
-        <Box xcss={DIVIDER_STYLE} />
-
-        <Text>Assessment date (UTC): {assessment.assessmentDate}</Text>
-
-        <Text>Fictional employee demonstration</Text>
+        <Text size="small">
+          Assessment date (UTC): {assessment.assessmentDate}
+        </Text>
       </Stack>
     </Box>
   );
@@ -254,7 +258,7 @@ const EmployeeCard = ({ assessment }) => {
 
 const RiskSummary = ({ summary }) => (
   <Stack space="space.200">
-    <Heading size="large">Risk Overview</Heading>
+    <Heading size="large">02. Knowledge Risk Overview</Heading>
 
     <Text>Total knowledge areas: {summary.totalAreas}</Text>
 
@@ -594,7 +598,7 @@ const RovoAssistant = ({ assessment }) => {
   return (
     <Box xcss={HEADER_STYLE}>
       <Stack space="space.200">
-        <Heading size="large">AI Knowledge Transfer Assistant</Heading>
+        <Heading size="large">04. AI Knowledge Transfer Assistant</Heading>
 
         <Inline>
           <Lozenge appearance="inprogress">Powered by Atlassian Rovo</Lozenge>
@@ -607,7 +611,7 @@ const RovoAssistant = ({ assessment }) => {
 
         <Box xcss={CARD_STYLE}>
           <Stack space="space.100">
-            <Heading size="small">What the AI assistant provides</Heading>
+            <Heading size="small">Your knowledge transfer plan</Heading>
 
             <Text>• Prioritised knowledge gaps</Text>
 
@@ -634,7 +638,7 @@ const RovoAssistant = ({ assessment }) => {
           onClick={openKnowledgeAgent}
           isDisabled={opening}
         >
-          {opening ? "Opening Rovo..." : "Open Rovo Knowledge Agent"}
+          {opening ? "Opening Rovo..." : "Generate AI Recommendations"}
         </Button>
 
         {opening && <Spinner />}
@@ -1032,7 +1036,7 @@ const HandoverTaskReview = ({ selectedCase }) => {
         {/* Review section header */}
         <Box xcss={HEADER_STYLE}>
           <Stack space="space.100">
-            <Heading size="large">Handover Task Review</Heading>
+            <Heading size="large">05. Review and Approve Handover Tasks</Heading>
 
             <Inline>
               <Lozenge appearance="inprogress">Human Approval Workflow</Lozenge>
@@ -1043,7 +1047,7 @@ const HandoverTaskReview = ({ selectedCase }) => {
               tasks.
             </Text>
 
-            <Text>{selectedCase.employee.name} - Fictional employee demo</Text>
+            <Text>Refresh drafts to see the latest shared decisions.</Text>
           </Stack>
         </Box>
 
@@ -1562,9 +1566,6 @@ const App = () => {
     }
   };
 
-  // Retrieve the assessment through the authorised
-  // Forge backend resolver.
-
   // Retrieve the assessment for the authorised employee case.
   const loadAssessment = async (
     refresh = false,
@@ -1645,14 +1646,11 @@ const App = () => {
           Identify knowledge gaps before an employee leaves the organisation.
         </Text>
 
-        <Inline>
-          <Lozenge appearance="default">Fictional employee demo</Lozenge>
-        </Inline>
       </Stack>
       {/* Authorised offboarding case */}
       <Box xcss={CARD_STYLE}>
         <Stack space="space.200">
-          <Heading size="medium">Offboarding Case</Heading>
+          <Heading size="medium">01. Offboarding Case</Heading>
 
           <Text>
             Load an authorised employee case before running the knowledge risk
@@ -1719,7 +1717,11 @@ const App = () => {
         onClick={() => loadAssessment(true)}
         isDisabled={loading || caseLoading || !selectedCase}
       >
-        {loading ? "Analysing knowledge risk..." : "Refresh Risk Assessment"}
+        {loading
+          ? "Analysing knowledge risk..."
+          : assessment
+            ? "Refresh Risk Assessment"
+            : "Run Risk Assessment"}
       </Button>
 
       {assessment?.generatedAt && (
@@ -1733,7 +1735,7 @@ const App = () => {
       )}
 
       {/* Initial empty state */}
-      {!assessment && !loading && !error && (
+      {selectedCase && !assessment && !loading && !caseLoading && !error && (
         <Box xcss={NEUTRAL_STYLE}>
           <Stack space="space.100">
             <Heading size="medium">Ready to analyse</Heading>
@@ -1791,15 +1793,10 @@ const App = () => {
           <RiskSummary summary={assessment.summary} />
 
           <EvidenceCompleteness assessment={assessment} />
-          <RovoAssistant assessment={assessment} />
 
-          <HandoverTaskReview
-            key={selectedCase.caseId}
-            selectedCase={selectedCase}
-          />
           {/* Knowledge area results */}
           <Stack space="space.100">
-            <Heading size="large">Knowledge Areas</Heading>
+            <Heading size="large">03. Knowledge Areas</Heading>
 
             <Text>
               Review each knowledge area and its supporting risk factors.
@@ -1824,6 +1821,15 @@ const App = () => {
               area={area}
             />
           ))}
+
+          {/* AI knowledge transfer assistant */}
+          <RovoAssistant assessment={assessment} />
+
+          {/* Human review and task creation */}
+          <HandoverTaskReview
+            key={selectedCase.caseId}
+            selectedCase={selectedCase}
+          />
 
           {/* Mandatory human oversight */}
           <SectionMessage
