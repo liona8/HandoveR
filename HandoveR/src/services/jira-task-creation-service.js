@@ -57,6 +57,14 @@ export const createJiraTaskCreationService = ({
   const readDraft = async (caseId, draftId) => store.get(`handover-draft:${caseId}:${draftId}`);
   const trackingKey = (caseId, draftId, taskId) => `${TRACKING_PREFIX}:${caseId}:${draftId}:${taskId}`;
 
+  // Legacy records are immutable: never create again when one exists.
+  const readTracking = async (key) => {
+    const legacy = await store.get(key);
+    const current = await trackingStore.get(key);
+    if (legacy && current) throw new Error('TRACKING_CONFLICT');
+    return { tracking: current || legacy, legacy: Boolean(legacy) };
+  };
+
   const findIssueByMarker = async (marker) => {
     const jql = `project = ${projectKey()} AND text ~ "${MARKER_PREFIX}:${marker}"`;
     let response;
@@ -91,7 +99,8 @@ export const createJiraTaskCreationService = ({
       return { status: 'unavailable' };
     }
 
-    const matches = (page.issues || []).filter((issue) =>
+    if (!Array.isArray(page?.issues) || page.nextPageToken || page.isLast === false) return { status: 'unavailable' };
+    const matches = page.issues.filter((issue) =>
       JSON.stringify(issue.fields?.description || '')
         .includes(`${MARKER_PREFIX}:${marker}`)
     );
@@ -100,7 +109,7 @@ export const createJiraTaskCreationService = ({
       return { status: 'not_found' };
     }
 
-    if (matches.length !== 1) {
+    if (matches.length !== 1 || !/^HDO-[1-9]\d*$/.test(matches[0].key)) {
       return { status: 'ambiguous' };
     }
 
@@ -146,15 +155,17 @@ export const createJiraTaskCreationService = ({
     if (task.jiraIssueKey) return { success: true, status: 'created', issueKey: task.jiraIssueKey, alreadyCreated: true };
 
     const key = trackingKey(caseId, draftId, taskId);
-    let tracking;
+    let tracking, legacy;
     try {
-      tracking = await trackingStore.get(key);
+      ({ tracking, legacy } = await readTracking(key));
     } catch {
       return resultError('KVS_READ_FAILED', 'Unable to check Jira task creation state.');
     }
     if (tracking?.status === 'created' && tracking.jiraIssueKey) {
       return { success: true, status: 'created', issueKey: tracking.jiraIssueKey, alreadyCreated: true };
     }
+    if (legacy) return resultError('CREATION_UNCERTAIN', 'Legacy creation record requires administrator review. No new issue was submitted.');
+    if (tracking && !['creating', 'uncertain', 'failed'].includes(tracking.status)) return resultError('CREATION_UNCERTAIN', 'Invalid tracking state.');
     if (tracking?.status === 'failed') {
       return resultError('CREATION_FAILED', 'The previous Jira request failed and requires correction before a new creation attempt.');
     }
@@ -169,15 +180,11 @@ export const createJiraTaskCreationService = ({
         if (reconciliation.status === 'found') {
           const reconciledKey = reconciliation.issueKey;
           const completed = { ...tracking, status: 'created', jiraIssueKey: reconciledKey, completedAt: now() };
-          await store.set(key, completed, { keyPolicy: 'OVERRIDE' });
+          await transact().set(key, completed, { entityName: 'jira-task-tracking', conditions: new Filter().and('status', FilterConditions.equalTo(tracking.status)).and('attemptId', FilterConditions.equalTo(tracking.attemptId)) }).execute();
           return { success: true, status: 'created', issueKey: reconciledKey, reconciled: true };
         }
       } catch {
         // A failed reconciliation cannot make a second POST safe.
-      }
-      if (staleClaim) {
-        const uncertain = { ...tracking, status: 'uncertain', lastErrorCode: 'STALE_CREATION_CLAIM' };
-        await store.set(key, uncertain, { keyPolicy: 'OVERRIDE' }).catch(() => {});
       }
       return resultError(staleClaim || tracking.status === 'uncertain' ? 'CREATION_UNCERTAIN' : 'CREATION_IN_PROGRESS', 'Jira creation is being reconciled; no duplicate request was submitted.');
     }
@@ -186,14 +193,14 @@ export const createJiraTaskCreationService = ({
     const marker = `${caseId}-${draftId}-${taskId}`;
     const claim = {
       status: 'creating', attemptId, marker, requestedAt: now(),
-      requestedBy: authorization.requesterAccountId, jiraIssueKey: null,
+      requestedBy: authorization.requesterAccountId,
     };
     try {
-      await store.set(key, claim, { keyPolicy: 'FAIL_IF_EXISTS' });
+      await trackingStore.set(key, claim, { keyPolicy: 'FAIL_IF_EXISTS' });
     } catch {
       // FAIL_IF_EXISTS is the cross-invocation claim; inspect the winning state.
       try {
-        const winner = await store.get(key);
+        const { tracking: winner } = await readTracking(key);
         if (winner?.status === 'created' && winner.jiraIssueKey) return { success: true, status: 'created', issueKey: winner.jiraIssueKey, alreadyCreated: true };
         if (!winner) return resultError('KVS_WRITE_FAILED', 'Unable to claim this Jira task for creation.');
       } catch { /* return a safe claim conflict below */ }
@@ -205,7 +212,7 @@ export const createJiraTaskCreationService = ({
     try {
       latestDraft = await readDraft(caseId, draftId);
     } catch {
-      await store.set(key, {
+      await trackingStore.set(key, {
         ...claim,
         status: 'failed',
         lastErrorCode: 'APPROVAL_RECHECK_FAILED',
@@ -219,7 +226,7 @@ export const createJiraTaskCreationService = ({
       : null;
 
     if (!latestTask || latestTask.status !== 'approved') {
-      await store.set(key, {
+      await trackingStore.set(key, {
         ...claim,
         status: 'failed',
         lastErrorCode: 'TASK_NOT_APPROVED',
@@ -247,8 +254,8 @@ export const createJiraTaskCreationService = ({
         }),
       });
     } catch (error) {
-      const uncertain = { ...claim, status: 'uncertain', lastErrorCode: error.code || 'JIRA_NETWORK_ERROR' };
-      await store.set(key, uncertain, { keyPolicy: 'OVERRIDE' }).catch(() => {});
+      const uncertain = { ...claim, status: 'uncertain', lastErrorCode: typeof error?.code === 'string' ? error.code : 'JIRA_NETWORK_ERROR' };
+      await trackingStore.set(key, uncertain, { keyPolicy: 'OVERRIDE' }).catch(() => {});
       return resultError('JIRA_OUTCOME_UNCERTAIN', 'Jira creation outcome is unknown and requires reconciliation.');
     }
 
@@ -259,23 +266,23 @@ export const createJiraTaskCreationService = ({
           : status === 429 ? 'JIRA_RATE_LIMITED'
             : status >= 500 ? 'JIRA_SERVER_ERROR' : 'JIRA_API_FAILED';
       if (status >= 500 || status === 429) {
-        await store.set(key, { ...claim, status: 'uncertain', lastErrorCode: code }, { keyPolicy: 'OVERRIDE' }).catch(() => {});
+        await trackingStore.set(key, { ...claim, status: 'uncertain', lastErrorCode: code }, { keyPolicy: 'OVERRIDE' }).catch(() => {});
         return { ...resultError('JIRA_OUTCOME_UNCERTAIN', 'Jira may have accepted the request; the task requires reconciliation.', status), jiraErrorCode: code };
       }
-      await store.set(key, { ...claim, status: 'failed', lastErrorCode: code }, { keyPolicy: 'OVERRIDE' }).catch(() => {});
+      await trackingStore.set(key, { ...claim, status: 'failed', lastErrorCode: code }, { keyPolicy: 'OVERRIDE' }).catch(() => {});
       return resultError(code, status === 400 ? 'Jira rejected the task fields or project configuration.' : 'The current Jira user cannot create issues in project HDO.', status);
     }
 
     let created;
     try { created = await response.json(); } catch { created = null; }
     if (typeof created?.key !== 'string' || !/^HDO-[1-9]\d*$/.test(created.key)) {
-      await store.set(key, { ...claim, status: 'uncertain', lastErrorCode: 'JIRA_MALFORMED_RESPONSE' }, { keyPolicy: 'OVERRIDE' }).catch(() => {});
+      await trackingStore.set(key, { ...claim, status: 'uncertain', lastErrorCode: 'JIRA_MALFORMED_RESPONSE' }, { keyPolicy: 'OVERRIDE' }).catch(() => {});
       return resultError('JIRA_OUTCOME_UNCERTAIN', 'Jira returned an incomplete result; the task requires reconciliation.');
     }
 
     const completed = { ...claim, status: 'created', jiraIssueKey: created.key, completedAt: now() };
     try {
-      await store.set(key, completed, { keyPolicy: 'OVERRIDE' });
+      await trackingStore.set(key, completed, { keyPolicy: 'OVERRIDE' });
     } catch {
       log.error('JIRA_TASK_CREATION_TRACKING_FAILED', { attemptId });
       return resultError('CREATION_UNCERTAIN', 'Jira created the issue, but HandoveR could not save its key. Reconciliation is required.');
@@ -316,13 +323,14 @@ export const createJiraTaskCreationService = ({
 
     const key = trackingKey(caseId, draftId, taskId);
 
-    let tracking;
+    let tracking, legacy;
     try {
-      tracking = await store.get(key);
+      ({ tracking, legacy } = await readTracking(key));
     } catch {
       return resultError('KVS_READ_FAILED', 'Unable to read Jira task creation state.');
     }
 
+    if (legacy) return resultError('RECOVERY_BLOCKED', 'Legacy tracking requires administrator review.');
     if (tracking?.status !== 'failed') {
       return resultError('RECOVERY_NOT_ALLOWED', 'Only failed Jira task creations can be recovered.');
     }

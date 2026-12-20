@@ -167,6 +167,7 @@ export function validateHandoverTasks(tasks) {
 // Create a testable storage service.
 export const createHandoverDraftService = ({
     store = kvs,
+    trackingStore = store === kvs ? kvs.entity('jira-task-tracking') : store,
     caseService = offboardingCaseService,
     generateId = randomUUID,
     now = () => new Date().toISOString(),
@@ -366,9 +367,11 @@ export const createHandoverDraftService = ({
                     tasks: await Promise.all(draft.tasks.map(async (task) => {
                         // Jira creation state is stored separately per task so
                         // concurrent creations cannot overwrite draft updates.
-                        const creation = await store.get(
-                            `jira-task-creation:${caseId}:${draft.draftId}:${task.taskId}`
-                        );
+                        const key = `jira-task-creation:${caseId}:${draft.draftId}:${task.taskId}`;
+                        const legacy = await store.get(key);
+                        const current = trackingStore === store ? undefined : await trackingStore.get(key);
+                        if (legacy && current) throw new Error('TRACKING_CONFLICT');
+                        const creation = current || legacy;
 
                         return {
                             taskId: task.taskId,

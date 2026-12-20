@@ -34,6 +34,8 @@ const makeHarness = ({
   }),
   storeFailureKey,
   beforeResponse,
+  failCompletion = false,
+  networkFailure = false,
 } = {}) => {
   const records = new Map([
     [`handover-draft:case-1:draft-1`, structuredClone(draft)],
@@ -53,49 +55,60 @@ const makeHarness = ({
       records.delete(key);
     },
   };
-  const trackingStore = store;
-
-const transact = () => {
-  let operation;
-
-  const builder = {
-    set(key, value, options) {
-      operation = { type: "set", key, value, options };
-      return builder;
-    },
-
-    delete(key, options) {
-      operation = { type: "delete", key, options };
-      return builder;
-    },
-
-    async execute() {
-      const { type, key, value, options } = operation;
-      const current = records.get(key);
-      const conditions = options.conditions.filters();
-
-      const matches = current && conditions.every(({ property, values }) =>
-        values.includes(current[property])
-      );
-
-      if (!matches) {
-        throw new Error("Transaction condition failed");
-      }
-
-      if (type === "set") {
-        records.set(key, structuredClone(value));
-      } else {
-        records.delete(key);
-      }
+  const trackingRecords = new Map();
+  const trackingStore = {
+    async get(key) { return trackingRecords.get(key); },
+    async set(key, value, options) {
+      if (failCompletion && options?.keyPolicy === "OVERRIDE") throw new Error("completion failure");
+      if (storeFailureKey === key) throw new Error("storage failure");
+      if (Object.values(value).some(v => typeof v !== "string")) throw new Error("invalid entity attribute");
+      if (options?.keyPolicy === "FAIL_IF_EXISTS" && trackingRecords.has(key)) throw new Error("already exists");
+      trackingRecords.set(key, structuredClone(value));
     },
   };
 
-  return builder;
-};
+  const transact = () => {
+    let operation;
+
+    const builder = {
+      set(key, value, options) {
+        operation = { type: "set", key, value, options };
+        return builder;
+      },
+
+      delete(key, options) {
+        operation = { type: "delete", key, options };
+        return builder;
+      },
+
+      async execute() {
+        const { type, key, value, options } = operation;
+        const current = trackingRecords.get(key);
+        const conditions = options.conditions.filters();
+
+        const matches = current && conditions.every(({ property, values }) =>
+          values.includes(current[property])
+        );
+
+        if (!matches) {
+          throw new Error("Transaction condition failed");
+        }
+
+        if (type === "set") {
+          trackingRecords.set(key, structuredClone(value));
+        } else {
+          trackingRecords.delete(key);
+        }
+      },
+    };
+
+    return builder;
+  };
   const jiraClient = () => ({
     async requestJira(path, options) {
       requests.push({ path: String(path), options });
       if (beforeResponse) await beforeResponse();
+      if (networkFailure) throw new Error("timeout");
       return {
         ok: status >= 200 && status < 300,
         status,
@@ -116,23 +129,24 @@ const transact = () => {
     },
   };
 
-const service = createJiraTaskCreationService({
-  store,
-  trackingStore,
-  transact,
-  caseService,
-  jiraClient,
-  authorize,
-  authorizeRecovery,
-  generateId: () => "attempt-1",
-  now: () => new Date().toISOString(),
-  log: { info() {}, warn() {}, error() {} },
-});
-
+  const service = createJiraTaskCreationService({
+    store,
+    trackingStore,
+    transact,
+    caseService,
+    jiraClient,
+    authorize,
+    authorizeRecovery,
+    generateId: () => "attempt-1",
+    now: () => new Date().toISOString(),
+    log: { info() { }, warn() { }, error() { } },
+  });
+  return { service, records, trackingRecords, trackingStore, store, transact, requests };
+};
 const refs = { caseId: "case-1", draftId: "draft-1", taskId: "task-1" };
 
 test("creates a Jira Task from approved stored data and persists issue key", async () => {
-  const { service, records, requests } = makeHarness();
+  const { service, trackingRecords, requests } = makeHarness();
   const result = await service.createApprovedTask(
     { ...refs, approved: true, title: "Untrusted title" },
     identity,
@@ -150,7 +164,7 @@ test("creates a Jira Task from approved stored data and persists issue key", asy
     /Recovery details are missing/,
   );
   assert.equal(
-    records.get("jira-task-creation:case-1:draft-1:task-1").jiraIssueKey,
+    trackingRecords.get("jira-task-creation:case-1:draft-1:task-1").jiraIssueKey,
     "HDO-123",
   );
 });
@@ -265,108 +279,30 @@ test("rejects missing drafts, missing tasks, and non-HDO configuration", async (
 });
 
 test("reconciles an uncertain result from the stable Jira marker", async () => {
-  const harness = makeHarness();
-  const key = "jira-task-creation:case-1:draft-1:task-1";
-  harness.records.set(key, {
-    status: "uncertain",
-    marker: "case-1-draft-1-task-1",
-    jiraIssueKey: null,
-  });
-  harness.service = createJiraTaskCreationService({
-    store: {
-      async get(storageKey) {
-        return harness.records.get(storageKey);
-      },
-      async set(storageKey, value) {
-        harness.records.set(storageKey, value);
-      },
-    },
-    jiraClient: () => ({
-      async requestJira() {
-        return {
-          ok: true,
-          async json() {
-            return {
-              issues: [
-                {
-                  key: "HDO-77",
-                  fields: {
-                    description: {
-                      content: [
-                        {
-                          content: [
-                            { text: "HANDOVER-CREATION:case-1-draft-1-task-1" },
-                          ],
-                        },
-                      ],
-                    },
-                  },
-                },
-              ],
-            };
-          },
-        };
-      },
-    }),
-    authorize: () => ({
-      authorized: true,
-      requesterAccountId: identity.accountId,
-    }),
-    caseService: {
-      async getDemoCase() {
-        return {
-          caseId: "case-1",
-          status: "active",
-          isDemoMapping: true,
-        };
-      },
-    },
-  });
+  const harness = makeHarness({ jiraBody: { issues: [{ key: "HDO-77", fields: { description: "HANDOVER-CREATION:case-1-draft-1-task-1" } }] } });
+  harness.trackingRecords.set(trackingKey, { status: "uncertain", marker: "case-1-draft-1-task-1", attemptId: "attempt-1" });
   const result = await harness.service.createApprovedTask(refs, identity);
   assert.equal(result.issueKey, "HDO-77");
   assert.equal(result.reconciled, true);
-  assert.equal(harness.records.get(key).status, "created");
+  assert.equal(harness.trackingRecords.get(trackingKey).status, "created");
 });
 
 test("does not blindly retry an ambiguous network outcome", async () => {
-  const harness = makeHarness();
-  harness.service = createJiraTaskCreationService({
-    store: {
-      ...harness.records,
-      async get(key) {
-        return harness.records.get(key);
-      },
-      async set(key, value, options) {
-        if (options?.keyPolicy === "FAIL_IF_EXISTS" && harness.records.has(key))
-          throw new Error("exists");
-        harness.records.set(key, value);
-      },
-    },
-    authorize: () => ({
-      authorized: true,
-      requesterAccountId: identity.accountId,
-    }),
-    jiraClient: () => ({
-      async requestJira() {
-        throw new Error("timeout");
-      },
-    }),
-    generateId: () => "attempt-timeout",
-    log: { info() { }, warn() { }, error() { } },
-    caseService: {
-      async getDemoCase() {
-        return {
-          caseId: "case-1",
-          status: "active",
-          isDemoMapping: true,
-        };
-      },
-    },
-  });
-  const first = await harness.service.createApprovedTask(refs, identity);
-  const second = await harness.service.createApprovedTask(refs, identity);
-  assert.equal(first.code, "JIRA_OUTCOME_UNCERTAIN");
-  assert.equal(second.code, "CREATION_UNCERTAIN");
+  const harness = makeHarness({ networkFailure: true });
+  assert.equal((await harness.service.createApprovedTask(refs, identity)).code, "JIRA_OUTCOME_UNCERTAIN");
+  assert.equal((await harness.service.createApprovedTask(refs, identity)).code, "CREATION_UNCERTAIN");
+  assert.equal(harness.requests.length, 2);
+
+  const creationRequests = harness.requests.filter(
+    r => JSON.parse(r.options.body).fields?.issuetype
+  );
+
+  const searchRequests = harness.requests.filter(
+    r => typeof JSON.parse(r.options.body).jql === "string"
+  );
+
+  assert.equal(creationRequests.length, 1);
+  assert.equal(searchRequests.length, 1);
 });
 
 test("rejects unsupported priority without calling Jira", async () => {
@@ -379,60 +315,10 @@ test("rejects unsupported priority without calling Jira", async () => {
 });
 
 test("keeps an uncertain state when Jira succeeds but tracking persistence fails", async () => {
-  const harness = makeHarness();
-  const trackingKey = "jira-task-creation:case-1:draft-1:task-1";
-  const originalSet = harness.records.set.bind(harness.records);
-  let trackingWrites = 0;
-  // Allow the claim and fail the post-Jira completion write.
-  const store = {
-    async get(key) {
-      return harness.records.get(key);
-    },
-    async set(key, value, options) {
-      if (
-        key === trackingKey &&
-        options?.keyPolicy === "OVERRIDE" &&
-        ++trackingWrites > 0
-      )
-        throw new Error("tracking write failed");
-      if (options?.keyPolicy === "FAIL_IF_EXISTS" && harness.records.has(key))
-        throw new Error("exists");
-      originalSet(key, value);
-    },
-  };
-  const service = createJiraTaskCreationService({
-    store,
-    jiraClient: () => ({
-      async requestJira() {
-        return {
-          ok: true,
-          status: 201,
-          async json() {
-            return { key: "HDO-123" };
-          },
-        };
-      },
-    }),
-    authorize: () => ({
-      authorized: true,
-      requesterAccountId: identity.accountId,
-    }),
-    generateId: () => "attempt-persist",
-    log: { info() { }, warn() { }, error() { } },
-    caseService: {
-      async getDemoCase() {
-        return {
-          caseId: "case-1",
-          status: "active",
-          isDemoMapping: true,
-        };
-      },
-    },
-  });
-  const result = await service.createApprovedTask(refs, identity);
-  assert.equal(result.code, "CREATION_UNCERTAIN");
+  const harness = makeHarness({ failCompletion: true });
+  assert.equal((await harness.service.createApprovedTask(refs, identity)).code, "CREATION_UNCERTAIN");
+  assert.equal(harness.trackingRecords.get(trackingKey).status, "creating");
 });
-
 
 const trackingKey = "jira-task-creation:case-1:draft-1:task-1";
 
@@ -441,7 +327,7 @@ test("rejects recovery from unauthorized requesters", async () => {
     authorizeRecovery: () => ({ authorized: false }),
   });
 
-  harness.records.set(trackingKey, {
+  harness.trackingRecords.set(trackingKey, {
     status: "failed",
     lastErrorCode: "JIRA_PERMISSION_DENIED",
     marker: "case-1-draft-1-task-1",
@@ -454,7 +340,7 @@ test("rejects recovery from unauthorized requesters", async () => {
   );
 
   assert.equal(result.code, "UNAUTHORIZED");
-  assert.equal(harness.records.has(trackingKey), true);
+  assert.equal(harness.trackingRecords.has(trackingKey), true);
   assert.equal(harness.requests.length, 0);
 });
 
@@ -464,7 +350,7 @@ test("recovers a definite Jira permission failure when no issue exists", async (
     jiraBody: { issues: [] },
   });
 
-  harness.records.set(trackingKey, {
+  harness.trackingRecords.set(trackingKey, {
     status: "failed",
     lastErrorCode: "JIRA_PERMISSION_DENIED",
     marker: "case-1-draft-1-task-1",
@@ -478,7 +364,7 @@ test("recovers a definite Jira permission failure when no issue exists", async (
 
   assert.equal(result.success, true);
   assert.equal(result.status, "recovered");
-  assert.equal(harness.records.has(trackingKey), false);
+  assert.equal(harness.trackingRecords.has(trackingKey), false);
 });
 
 test("recovers a definite Jira validation failure when no issue exists", async () => {
@@ -487,7 +373,7 @@ test("recovers a definite Jira validation failure when no issue exists", async (
     jiraBody: { issues: [] },
   });
 
-  harness.records.set(trackingKey, {
+  harness.trackingRecords.set(trackingKey, {
     status: "failed",
     lastErrorCode: "JIRA_VALIDATION_FAILED",
     marker: "case-1-draft-1-task-1",
@@ -500,7 +386,7 @@ test("recovers a definite Jira validation failure when no issue exists", async (
   );
 
   assert.equal(result.success, true);
-  assert.equal(harness.records.has(trackingKey), false);
+  assert.equal(harness.trackingRecords.has(trackingKey), false);
 });
 
 test("does not recover uncertain or unsupported failure states", async () => {
@@ -512,7 +398,7 @@ test("does not recover uncertain or unsupported failure states", async () => {
   ]) {
     const harness = makeHarness();
 
-    harness.records.set(trackingKey, {
+    harness.trackingRecords.set(trackingKey, {
       ...tracking,
       marker: "case-1-draft-1-task-1",
       attemptId: "attempt-1",
@@ -524,7 +410,7 @@ test("does not recover uncertain or unsupported failure states", async () => {
     );
 
     assert.equal(result.success, false);
-    assert.equal(harness.records.has(trackingKey), true);
+    assert.equal(harness.trackingRecords.has(trackingKey), true);
     assert.equal(harness.requests.length, 0);
   }
 });
@@ -547,7 +433,7 @@ test("reconciles an existing Jira issue instead of deleting its tracking", async
     },
   });
 
-  harness.records.set(trackingKey, {
+  harness.trackingRecords.set(trackingKey, {
     status: "failed",
     lastErrorCode: "JIRA_PERMISSION_DENIED",
     marker: "case-1-draft-1-task-1",
@@ -562,7 +448,7 @@ test("reconciles an existing Jira issue instead of deleting its tracking", async
   assert.equal(result.success, true);
   assert.equal(result.status, "created");
   assert.equal(result.issueKey, "HDO-77");
-  assert.equal(harness.records.get(trackingKey).status, "created");
+  assert.equal(harness.trackingRecords.get(trackingKey).status, "created");
 });
 
 test("does not delete tracking when Jira search is unavailable", async () => {
@@ -571,7 +457,7 @@ test("does not delete tracking when Jira search is unavailable", async () => {
     jiraBody: {},
   });
 
-  harness.records.set(trackingKey, {
+  harness.trackingRecords.set(trackingKey, {
     status: "failed",
     lastErrorCode: "JIRA_PERMISSION_DENIED",
     marker: "case-1-draft-1-task-1",
@@ -585,5 +471,28 @@ test("does not delete tracking when Jira search is unavailable", async () => {
 
   assert.equal(result.success, false);
   assert.equal(result.code, "RECOVERY_BLOCKED");
-  assert.equal(harness.records.has(trackingKey), true);
-})};
+  assert.equal(harness.trackingRecords.has(trackingKey), true);
+});
+
+
+test("preserves legacy HDO-10 without a new Jira request", async () => {
+  const h = makeHarness();
+  h.records.set(trackingKey, { status: "created", jiraIssueKey: "HDO-10" });
+  assert.equal((await h.service.createApprovedTask(refs, identity)).issueKey, "HDO-10");
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.trackingRecords.size, 0);
+});
+test("blocks conflicting tracking records", async () => {
+  const h = makeHarness();
+  h.records.set(trackingKey, { status: "created", jiraIssueKey: "HDO-10" });
+  h.trackingRecords.set(trackingKey, { status: "created", jiraIssueKey: "HDO-11" });
+  assert.equal((await h.service.createApprovedTask(refs, identity)).success, false);
+  assert.equal(h.requests.length, 0);
+});
+test("blocks legacy uncertain records without deleting them", async () => {
+  const h = makeHarness();
+  h.records.set(trackingKey, { status: "uncertain" });
+  assert.equal((await h.service.createApprovedTask(refs, identity)).code, "CREATION_UNCERTAIN");
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.records.has(trackingKey), true);
+});
