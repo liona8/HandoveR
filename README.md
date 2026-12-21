@@ -84,92 +84,39 @@ npm install -g @forge/cli
 forge login
 ```
 
-Configure the demo employee mapping and requester allowlists using encrypted Forge environment variables.
+### Environment Variable Configuration
 
-See the technical documentation for configuration requirements. Prepare the fictional HDO project and demo Confluence evidence before running the workflow.
+HandoveR requires environment variables to configure requester authorisation, the fictional employee mapping and Jira retrieval settings.
 
-### Testing
+| Variable | Required | Purpose | Example |
+|---|---|---|---|
+| `AUTHORIZED_REQUESTER_ACCOUNT_IDS` | Yes | Atlassian account IDs permitted to use authorised HandoveR operations. | `<account-id-1>,<account-id-2>` |
+| `DEMO_JIRA_ACCOUNT_ID` | Yes | Jira account ID mapped to the fictional demonstration employee. | `<demo-account-id>` |
+| `JIRA_LOOKBACK_DAYS` | No | Jira issue updated-date lookback period. Defaults to `365` when missing or invalid. Accepted range: 1–3650 days. | `365` |
+| `AUTHORIZED_RECOVERY_ACCOUNT_IDS` | For recovery | Separate allowlist of operators permitted to recover eligible failed Jira creation attempts. | `<recovery-account-id>` |
 
-```bash
-npm test
-npm run lint
-forge lint
-```
+**Configure variables using Forge CLI**
 
-### Deployment
-
-```bash
-forge deploy --non-interactive -e development
-```
-
-### Install the Application
+Run these commands from the Forge application directory:
 
 ```bash
-forge install --non-interactive --site https://YOUR-SITE.atlassian.net --product jira --environment development
+forge variables set --encrypt -e development AUTHORIZED_REQUESTER_ACCOUNT_IDS
+
+forge variables set --encrypt -e development DEMO_JIRA_ACCOUNT_ID
+
+forge variables set -e development JIRA_LOOKBACK_DAYS 365
+
+forge variables set --encrypt -e development AUTHORIZED_RECOVERY_ACCOUNT_IDS
 ```
 
-Use your assigned environment instead of `development` when collaborating.
+Forge CLI will prompt for values when they are not supplied in the command.
 
-Upgrade an existing installation when required by manifest permission changes.
+**Configuration notes:**
 
-Do not deploy over another developer's environment without coordination.
-
-## Security and Responsible AI
-
-HandoveR is designed to support human-led knowledge transfer decisions.
-
-- Backend authorisation and current-user product permissions constrain custom evidence retrieval.
-- Employee account mappings are kept separate from displayed profiles.
-- Retrieved content is treated as untrusted evidence.
-- AI prompt safeguards are not a complete security boundary.
-- The deterministic risk engine provides scores.
-- Rovo explains evidence and recommends actions.
-- Explicit human approval and creation confirmation are required before the dashboard creates Jira tasks.
-- Credentials, configured account mappings and confidential source content must never be committed to the repository.
-
-## Testing and Validation
-
-Verified baseline: commit `3d30b54`.
-
-Development deployment: v6.3.0.
-
-| Validation | Result |
-|---|---|
-| Automated tests | 231 passed |
-| ESLint | Passed |
-| Forge lint | Passed |
-| Forge deployment | Successful |
-| Live smoke checks | 9 passed |
-| Human approval workflow | Verified |
-| Jira task creation | Verified |
-| Data persistence after refresh | Verified |
-| Runs on Atlassian eligibility | Eligible |
-
-Existing HDO-10 and newly created HDO-12 remained linked after refreshing the dashboard. The rejected recommendation remained rejected.
-
-## Current Limitations
-
-HandoveR is a working competition MVP using a fictional, configured employee case.
-
-- It is not a general HR provisioning system.
-- Risk scores represent knowledge transfer risk, not verified business impact.
-- Evidence coverage depends on permissions and retrieval limits.
-- Task assignees and due dates are not automatically set by the verified creation workflow.
-- Duplicate prevention is scoped to tracked recommendations within an installation.
-- Cross-installation and semantic deduplication are not established.
-- Live multi-user concurrency and unauthorised-user testing are not independently verified.
-- Legacy uncertain creation records require administrator review.
-
-## Team and Submission
-
-Built collaboratively for Atlassian Codegeist 2026.
-
-Development history is available in the repository.
-
-Final team credits and demo video link will be added before submission.
-
----
-
-**HandoveR — People leave. Knowledge stays.**
-
-Evidence-based assessment. Human-led decisions.
+- Replace `development` with the intended Forge environment.
+- The requester and recovery allowlists accept comma-separated or newline-separated Atlassian account IDs.
+- Configure `AUTHORIZED_RECOVERY_ACCOUNT_IDS` only for authorised recovery operators.
+- Configure the required variables separately for each Forge environment.
+- Encrypted variables should be used for account IDs and other sensitive configuration.
+- Never commit actual account IDs, secrets or configured environment values to GitHub.
+- The Jira lookback period is optional and defaults to 365 days
